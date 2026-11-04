@@ -125,6 +125,14 @@
   .role-switch{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
   .role-switch select,.role-switch button{padding:5px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;background:#fff;color:var(--text)}
   .role-switch button{cursor:pointer}
+  .result-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+  .result-stat{background:#fafafa;border:1px solid var(--border);border-radius:8px;padding:12px;text-align:center}
+  .result-stat.ok{background:#f0fdf4;border-color:#bbf7d0}
+  .result-stat.fail{background:#fef2f2;border-color:#fecaca}
+  .result-num{display:block;font-size:24px;font-weight:700}
+  .result-stat.ok .result-num{color:var(--green)}
+  .result-stat.fail .result-num{color:var(--red)}
+  .result-label{font-size:12px;color:var(--muted)}
   .sig-detail{background:#f5f7fa;padding:14px;border-radius:6px;overflow-x:auto;font-size:12px;line-height:1.6;white-space:pre;max-height:60vh}
 </style>
 </head>
@@ -133,15 +141,22 @@
   <div class="logo">机器投放</div>
   <div class="breadcrumb">后台 / <span id="crumb">执行记录</span></div>
   <div class="role-switch">
-    <label>角色</label>
-    <select id="curRole" onchange="setRole(this.value)"><option value="admin">管理员</option><option value="user">普通用户</option></select>
+    <span>操作人 <b id="operatorLabel">运营A</b></span>
+    <span>身份 <b id="identityLabel">管理员</b></span>
+    <select id="identitySel" onchange="setIdentity(this.value)" title="原型演示开关；真实环境由登录态与管理员白名单决定">
+      <option value="admin">管理员（演示）</option>
+      <option value="user">普通用户（演示）</option>
+    </select>
+    <select id="viewUserSel" onchange="setViewUser(this.value)" title="管理员视角：以该用户身份查看与操作"></select>
     <button onclick="deliverDemoFollowUp()">投递跟投信号（演示）</button>
+    <button onclick="deliverDemoEliminate()">投递淘汰信号（演示）</button>
   </div>
 </div>
 <div class="outer-tabs">
   <div class="outer-tab active" data-outer="dashboard">运行看板</div>
   <div class="outer-tab" data-outer="dramas">测新清单</div>
   <div class="outer-tab" data-outer="signals">跟投信号</div>
+  <div class="outer-tab" data-outer="signalsStop">淘汰信号</div>
   <div class="outer-tab" data-outer="tasks">默认自动化任务</div>
 </div>
 
@@ -154,7 +169,7 @@
     <div class="page active" id="page-records">
       <div class="filters">
         <label>信号类型</label>
-        <select id="recType"><option value="">全部</option><option>测新</option><option>跟投</option></select>
+        <select id="recType"><option value="">全部</option><option>测新</option><option>跟投</option><option>淘汰</option></select>
         <label>维度</label>
         <select id="recDim"><option value="">全部</option><option>短剧</option><option>广告计划</option><option>素材</option></select>
         <label>目标</label>
@@ -213,7 +228,7 @@
     </div>
     <div class="batch-form">
       <div class="batch-form-title">批量发起测新 · 已选 <b id="drSelCount">0</b> 部短剧</div>
-      <div class="batch-form-field" style="font-size:12px;color:var(--muted)">新上线短剧由 NEW_DRAMA_ONLINE 信号提醒进入；勾选短剧后「发起测新」，弹窗展示默认自动化任务配置并逐部设排期（上游初次投放时间还没到则默认带出），确认后按语种绑定并进入执行记录查看结果</div>
+      <div class="batch-form-field" style="font-size:12px;color:var(--muted)">新上线短剧由 NEW_DRAMA_ONLINE 信号提醒进入；勾选短剧后「发起测新」，弹窗展示默认自动化任务配置并逐部设排期（上游初次投放时间还没到则默认带出），确认后按语种绑定，失败项只跳过自身，最后弹出本批成功 / 失败统计</div>
       <div class="batch-form-actions">
         <button class="btn success" onclick="batchInitiateTest()">批量发起测新</button>
       </div>
@@ -244,7 +259,7 @@
       <label>维度</label>
       <select id="sigDim"><option value="">全部</option><option>短剧</option><option>广告计划</option><option>素材</option></select>
       <label>语言</label>
-      <select id="sigLang"><option value="">全部</option><option>中文</option><option>英语</option><option>韩语</option><option>泰语</option><option>马来西亚语</option><option>印尼语</option><option>越南语</option><option>西班牙语</option></select>
+      <select id="sigLang"><option value="">全部</option><option>中文</option><option>英语</option><option>韩语</option><option>泰语</option><option>马来西亚语</option><option>印尼语</option><option>越南语</option><option>西班牙语</option><option>阿拉伯语</option></select>
       <label>状态</label>
       <select id="sigStatus"><option value="">全部</option><option>待确认</option><option>已绑定</option></select>
       <label>目标</label>
@@ -256,7 +271,7 @@
     </div>
     <div class="batch-form">
       <div class="batch-form-title">批量确认 · 已选 <b id="sigSelCount">0</b> 条信号</div>
-      <div class="batch-form-field" style="font-size:12px;color:var(--muted)">跟投信号到达后只入本列表待确认，不自动绑定；勾选信号后「批量确认」，弹窗展示本批默认自动化任务配置并设统一排期，确认后按各信号的「目标维度 × 语种」绑定并进入执行记录</div>
+      <div class="batch-form-field" style="font-size:12px;color:var(--muted)">跟投信号到达后只入本列表待确认，不自动绑定；勾选信号后「批量确认」，弹窗展示本批默认自动化任务配置并设统一排期，确认后按各信号的「目标维度 × 语种」绑定，失败项只跳过自身，最后弹出本批成功 / 失败统计</div>
       <div class="batch-form-actions">
         <button class="btn success" onclick="batchConfirmSignals()">批量确认</button>
       </div>
@@ -280,6 +295,47 @@
   </div>
 </div>
 
+<!-- 淘汰信号 -->
+<div class="outer-page" id="outer-signalsStop" style="display:none">
+  <div class="content">
+    <div class="filters">
+      <label>语言</label>
+      <select id="stopLang"><option value="">全部</option><option>中文</option><option>英语</option><option>韩语</option><option>泰语</option><option>马来西亚语</option><option>印尼语</option><option>越南语</option><option>西班牙语</option><option>阿拉伯语</option></select>
+      <label>状态</label>
+      <select id="stopStatus"><option value="">全部</option><option>待确认</option><option>已淘汰</option></select>
+      <label>目标</label>
+      <input id="stopKw" class="kw-input" placeholder="短剧名 / 剧本编号 / 目标ID">
+      <label>接收时间</label>
+      <input type="date" class="date-input" id="stopDate1"><span style="color:var(--muted)">至</span><input type="date" class="date-input" id="stopDate2">
+      <button class="btn-primary" onclick="stopSearch()">查询</button>
+      <button class="reset" onclick="resetStopSignals()">重置</button>
+    </div>
+    <div class="batch-form">
+      <div class="batch-form-title">批量确认 · 已选 <b id="stopSelCount">0</b> 条信号</div>
+      <div class="batch-form-field" style="font-size:12px;color:var(--muted)">淘汰信号到达后只入本列表待确认，不自动执行；勾选信号后「批量确认淘汰」，弹窗展示本批语种将要移除的测新 / 跟投默认任务，确认后立即把这些短剧从任务中移除，失败项只跳过自身，最后弹出本批成功 / 失败统计</div>
+      <div class="batch-form-actions">
+        <button class="btn danger" onclick="batchConfirmStop()">批量确认淘汰</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th><input type="checkbox" class="stop-checkbox-all"></th><th>接收时间</th><th>信号ID</th><th>维度</th><th>目标ID</th><th>短剧名</th><th>语言</th><th>剧本编号</th><th>置信度</th><th>原因</th><th>状态</th><th>详情</th></tr></thead>
+      <tbody id="stopTable"></tbody>
+    </table>
+    <div style="display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:12px">
+      <span id="stopPagerInfo" style="color:var(--muted);font-size:13px"></span>
+      <button class="btn" id="stopPrev" onclick="stopPrevPage()">上一页</button>
+      <button class="btn" id="stopNext" onclick="stopNextPage()">下一页</button>
+      <label style="font-size:13px;color:var(--muted)">每页</label>
+      <select id="stopPageSize" onchange="setStopPageSize(this.value)">
+        <option value="10" selected>10</option>
+        <option value="20">20</option>
+        <option value="50">50</option>
+      </select>
+      <span style="font-size:13px;color:var(--muted)">条</span>
+    </div>
+  </div>
+</div>
+
 <!-- 默认自动化任务 -->
 <div class="outer-page" id="outer-tasks" style="display:none">
   <div class="content">
@@ -288,6 +344,7 @@
         <div class="scene-tab active" data-scene="测新" onclick="setScene('测新')">测新</div>
         <div class="scene-tab" data-scene="跟投" onclick="setScene('跟投')">跟投</div>
       </div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px" id="taskOwnerHint"></div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
         <h3 style="margin:0" id="taskTitle">测新默认自动化任务</h3>
         <button class="btn primary" onclick="openAddTask()">新增配置</button>
@@ -375,6 +432,49 @@
   </div>
 </div>
 
+<!-- 淘汰确认弹窗：批量确认（信号清单 + 将要移除的测新 / 跟投默认任务，无排期、确认即执行） -->
+<div class="modal-mask" id="stopConfirmMask">
+  <div class="modal">
+    <h2>淘汰确认</h2>
+    <div class="form-row">
+      <label>本次批量确认</label>
+      <div>已选 <b id="stopConfirmCount">0</b> 条信号：<span id="stopConfirmList"></span></div>
+    </div>
+    <div class="form-row">
+      <label>将要移除的默认自动化任务（按语种解析；测新取当前操作人启用条目，跟投取「短剧 × 语种」启用条目）</label>
+      <div id="stopConfirmTasks" style="overflow-x:auto"></div>
+      <div class="hint">确认后立即把这些短剧从上述任务中移除，不设排期；不新建广告实体，因此不展示定向包与 TikTok 商品</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="cancelStopBatch()">取消</button>
+      <button class="btn danger" onclick="confirmStopBatch()">通过并移除</button>
+    </div>
+  </div>
+</div>
+
+<!-- 批量执行结果统计弹窗：测新 / 跟投 / 淘汰三处批量确认共用 -->
+<div class="modal-mask" id="resultMask">
+  <div class="modal">
+    <h2 id="resultTitle">批量执行结果</h2>
+    <div class="result-summary">
+      <div class="result-stat"><span class="result-num" id="resultTotal">0</span><span class="result-label">本批目标</span></div>
+      <div class="result-stat ok"><span class="result-num" id="resultOk">0</span><span class="result-label">成功</span></div>
+      <div class="result-stat fail"><span class="result-num" id="resultFail">0</span><span class="result-label">失败</span></div>
+    </div>
+    <div class="hint" id="resultUnitHint" style="font-size:12px;color:var(--muted);margin-bottom:12px"></div>
+    <div class="form-row" id="resultFailRow">
+      <label>失败明细（单条失败只跳过自身，不影响同批其他目标）</label>
+      <div id="resultFailTable" style="overflow-x:auto"></div>
+      <div class="hint">失败项不写执行记录、保持现有状态可重试；补配模板后可再次提交。</div>
+    </div>
+    <div class="hint" id="resultOkHint" style="font-size:12px;color:var(--muted)"></div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeResult()">关闭</button>
+      <button class="btn primary" id="resultRecordsBtn" onclick="resultToRecords()">查看执行记录</button>
+    </div>
+  </div>
+</div>
+
 <!-- 信号详情弹窗：展示收到的跟投信号原始数据 -->
 <div class="modal-mask" id="sigMask">
   <div class="modal">
@@ -389,7 +489,7 @@
 
 <script>
 // 外层 Tab
-const crumbNames={dashboard:'执行记录',dramas:'测新清单',signals:'跟投信号',tasks:'默认自动化任务'};
+const crumbNames={dashboard:'执行记录',dramas:'测新清单',signals:'跟投信号',signalsStop:'淘汰信号',tasks:'默认自动化任务'};
 document.querySelectorAll('.outer-tab').forEach(t=>{
   t.addEventListener('click',()=>switchOuter(t.dataset.outer));
 });
@@ -410,7 +510,11 @@ document.querySelectorAll('.inner-tab').forEach(t=>{
 });
 
 // ---- 数据（原型占位） ----
-const CUR_USER='运营A'; // 后台当前操作人（开发期从登录态取）
+// 当前登录人；原型不写死管理员白名单，只用顶栏演示开关区分「管理员 / 普通用户」两种身份
+const SELF_USER='运营A';
+const USERS=['运营A','运营B','运营C'];
+let identity='admin'; // admin=管理员身份（可切换视角用户）；user=普通用户（只看自己）
+let viewUser=SELF_USER; // 当前视角用户：模板维护、绑定解析与执行记录操作人均以此人为准
 // 测新清单数据：剧本（编号 script）与短剧两级；isNew=true 表示由 NEW_DRAMA_ONLINE 信号提醒进入（仅提醒，不自动触发测新）
 // onlineAt=上线 / 预上线时间，firstDeliverAt=初次投放时间（两者均由上游带入，初次投放时间为空表示上游无投放记录）
 // 演示用：以当前东八区时间为基准生成未来时间，让「初次投放时间未到 → 排期默认带出」在任何时候打开原型都可见
@@ -496,25 +600,70 @@ function matchProduct(d,taskId){
   return {product:pick,label:(same.length?'同语种随机→':'全库随机→')+pick.name};
 }
 // 默认自动化任务：一条配置 = 键 + 绑定 Meta 任务 + 绑定 TikTok 任务 + 启用状态
+// 测新与跟投均按操作人逐人一版：普通用户只看/维护自己的模板；管理员切换视角后看/维护视角用户的模板
 // 键：测新 = 语种；跟投 = 目标维度 × 语种（短剧级 / 广告计划级 / 素材级的跟投任务互不通用）
 // 同一个键可配多条，条数不限——解析时取该键下「全部启用中」的条目，把目标绑进它们的全部任务
 const LANGS=['中文','英语','韩语','泰语','马来语'];
 const DIMS=['短剧','广告计划','素材'];
 const keyTest=lang=>'测新-'+lang;
 const keyFollow=(dim,lang)=>'跟投-'+dim+'-'+lang;
-const bindings={
-  '测新-韩语':[
-    {meta:'meta_kr_test',tt:'tt_kr_test',enabled:true},
-    {meta:'meta_kr_test2',tt:'tt_kr_test2',enabled:true},
-  ],
-  '测新-英语':[{meta:'meta_en_test',tt:'tt_en_test',enabled:true}],
-  '跟投-短剧-韩语':[
-    {meta:'meta_kr_follow_drama',tt:'tt_kr_follow_drama',enabled:true},
-    {meta:'meta_kr_follow_drama2',tt:'tt_kr_follow_drama2',enabled:false},
-  ],
-  '跟投-短剧-英语':[{meta:'meta_en_follow_drama',tt:'tt_en_follow_drama',enabled:true}],
-  '跟投-素材-英语':[{meta:'meta_en_follow_material',tt:'tt_en_follow_material',enabled:true}],
+// 按操作人分开存放模板；当前生效的那一版在 bindings（视角切换时整体切换引用）
+const BINDINGS={
+  '运营A':{
+    '测新-韩语':[
+      {meta:'meta_kr_test',tt:'tt_kr_test',enabled:true},
+      {meta:'meta_kr_test2',tt:'tt_kr_test2',enabled:true},
+    ],
+    '测新-英语':[{meta:'meta_en_test',tt:'tt_en_test',enabled:true}],
+    '跟投-短剧-韩语':[
+      {meta:'meta_kr_follow_drama',tt:'tt_kr_follow_drama',enabled:true},
+      {meta:'meta_kr_follow_drama2',tt:'tt_kr_follow_drama2',enabled:false},
+    ],
+    '跟投-短剧-英语':[{meta:'meta_en_follow_drama',tt:'tt_en_follow_drama',enabled:true}],
+    '跟投-素材-英语':[{meta:'meta_en_follow_material',tt:'tt_en_follow_material',enabled:true}],
+  },
+  '运营B':{
+    '测新-英语':[{meta:'meta_en_test',tt:'tt_en_test',enabled:true}],
+    '跟投-短剧-英语':[{meta:'meta_en_follow_drama',tt:'tt_en_follow_drama',enabled:true}],
+    '跟投-素材-英语':[{meta:'meta_en_follow_material',tt:'tt_en_follow_material',enabled:true}],
+  },
+  '运营C':{
+    '测新-韩语':[{meta:'meta_kr_test',tt:'tt_kr_test',enabled:true}],
+    '测新-中文':[{meta:'meta_zh_test',tt:'tt_zh_test',enabled:true}],
+    '跟投-短剧-韩语':[{meta:'meta_kr_follow_drama',tt:'tt_kr_follow_drama',enabled:true}],
+  },
 };
+let bindings=BINDINGS[SELF_USER]; // 当前视角用户的模板（管理员切换视角时重指向）
+// ---- 身份与视角：普通用户只看/维护自己的模板；管理员可切换视角用户（全系统生效），也可切为普通用户 ----
+function setIdentity(v){
+  identity=v;
+  if(v!=='admin')viewUser=SELF_USER; // 切为普通用户权限：视角回到本人
+  applyView();
+}
+function setViewUser(u){
+  if(identity!=='admin')return;
+  viewUser=u;
+  applyView();
+}
+function applyView(){
+  bindings=BINDINGS[viewUser]||(BINDINGS[viewUser]={});
+  document.getElementById('identitySel').value=identity;
+  document.getElementById('identityLabel').textContent=identity==='admin'?'管理员':'普通用户';
+  document.getElementById('operatorLabel').textContent=viewUser;
+  const sel=document.getElementById('viewUserSel');
+  sel.hidden=identity!=='admin';
+  if(sel.value!==viewUser)sel.value=viewUser;
+  updateTaskOwnerHint();
+  rerenderTaskTable();
+}
+function updateTaskOwnerHint(){
+  const el=document.getElementById('taskOwnerHint');
+  if(!el)return;
+  const scene=curScene+'默认任务模板';
+  if(identity!=='admin')el.textContent='普通用户视角：仅可查看与维护本人（'+SELF_USER+'）的'+scene;
+  else if(viewUser===SELF_USER)el.textContent='管理员身份：当前维护本人（'+SELF_USER+'）的'+scene+'；可切换视角用户代其查看与操作';
+  else el.textContent='管理员视角：正在以 '+viewUser+' 的身份查看与操作，'+scene+'归属 '+viewUser;
+}
 const entries=key=>bindings[key]||[]; // 该键下的全部条目（含停用）
 const liveEntries=key=>entries(key).filter(e=>e.enabled); // 解析只用启用中的条目
 // 把条目集合的任务拼成执行记录展示串：Meta 侧 / TikTok 侧，各自可多条
@@ -524,12 +673,10 @@ const boundTaskId=list=>{
 };
 // 行参数归一：测新 (语种, 序号)，跟投 (目标维度, 语种, 序号)
 function entryAt(a,b,c){
-  const isFollow=curScene==='跟投';
-  const key=isFollow?keyFollow(a,b):keyTest(a);
-  return {key:key,idx:isFollow?c:b,e:entries(key)[isFollow?c:b]};
+  if(curScene==='跟投')return {key:keyFollow(a,b),idx:c,e:entries(keyFollow(a,b))[c]};
+  return {key:keyTest(a),idx:b,e:entries(keyTest(a))[b]};
 }
-let curScene='测新'; // 默认自动化任务页当前场景
-let CUR_ROLE='admin'; // 后台当前角色（开发期从登录态取）：跟投配置仅管理员可见可改
+let curScene='测新'; // 默认自动化任务页当前场景：测新 / 跟投（淘汰不新增场景，复用两者）
 let editingLang='', editingDim='', editingIndex=-1; // 编辑态：弹窗当前编辑的语种 / 目标维度 / 条目序号（-1=新增）
 function taskList(platform){return platform==='meta'?META_TASKS:TT_TASKS;}
 function nameById(platform,id){
@@ -584,7 +731,7 @@ const RECORDS=[
 ];
 let recPage=1, recPageSize=10, recPages=1;
 // ---- 跟投：FOLLOW_UP 信号到达 → 语种取 signal.language_code（经对照表）→ 按「目标维度 × 语种」取该组合下全部启用条目 → 绑定 Meta / TikTok 并写执行记录与信号列表 ----
-// 人工批量确认：信号到达只入列表待确认，勾选后批量确认才绑定；无启用条目的组合确认时跳过并提示，信号保持待确认
+// 人工批量确认：信号到达只入列表待确认，勾选后批量确认才绑定；无法解析的信号只跳过自身，在结果弹窗中列明并保持待确认
 const DIM_NAME={product:'短剧',campaign:'广告计划',material:'素材'};
 // 语种取值对照：上游 language_code（中文名）→ 本系统语种；未收录即本系统不支持该语言
 const LANG_ALIAS={'马来西亚语':'马来语'};
@@ -633,6 +780,19 @@ const FOLLOW_UP_SAMPLES=[
   {signal_id:'20260910090512_2045112233445566778',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2045112233445566778',
    language_code:'中文',script_no:'LA003',shortplay_name:'Auntie, I Love You',
    reason:'持续盈利短剧: ROI>40% 已持续 5 天',confidence:0.78,receivedAt:'2026-09-10 09:05'},
+  // 素材维度样例（上游 A 方案三道闸门产出）：reason 内带闸门数值，本系统原样展示
+  {signal_id:'20260910101844_003_Shuer_QT_EN',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'003_Shuer_QT_EN',
+   language_code:'英语',script_no:'LA023',shortplay_name:'The Secret Husband',
+   reason:'选品通过: 累计ROI=68.4% > 50%，波动率=0.23 ≤ 0.50，日均消耗=412.0 ≥ 200',confidence:0.84,receivedAt:'2026-09-10 10:18'},
+  {signal_id:'20260910103612_009_Lihua_QT_KR',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'009_Lihua_QT_KR',
+   language_code:'韩语',script_no:'LA019',shortplay_name:'Too Charming a Wife',
+   reason:'选品通过: 累计ROI=57.2% > 50%，波动率=0.31 ≤ 0.50，日均消耗=286.5 ≥ 200',confidence:0.81,receivedAt:'2026-09-10 10:36'},
+  {signal_id:'20260910110230_015_Noor_QT_AR',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'015_Noor_QT_AR',
+   language_code:'阿拉伯语',script_no:'LA051',shortplay_name:'Noor of the Desert',
+   reason:'选品通过: 累计ROI=74.9% > 50%，波动率=0.19 ≤ 0.50，日均消耗=533.0 ≥ 200',confidence:0.86,receivedAt:'2026-09-10 11:02'},
+  {signal_id:'20260910112509_021_Sol_QT_ES',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'021_Sol_QT_ES',
+   language_code:'西班牙语',script_no:'LA052',shortplay_name:'Sol de Medianoche',
+   reason:'选品通过: 累计ROI=61.7% > 50%，波动率=0.27 ≤ 0.50，日均消耗=347.0 ≥ 200',confidence:0.82,receivedAt:'2026-09-10 11:25'},
 ];
 // 演示：点「投递跟投信号」依次投递，模拟上游实时送达（真实环境下由 smart_ad_put 主动送达）
 const DEMO_FOLLOW_UPS=[
@@ -779,25 +939,36 @@ function cancelSigBatch(){sigBatch=[];document.getElementById('sigConfirmMask').
 function confirmSigBatch(){
   if(!sigBatch.length)return;
   const schedule=(document.getElementById('sigConfirmSchedule').value||'').replace('T',' ');
-  let skip=0;
+  const total=sigBatch.length, fails=[];
   sigBatch.forEach(s=>{
+    const local=toLocalLang(s.language_code);
     const live=sigLiveEntries(s);
-    if(!live.length){skip++;return;} // 该「目标维度 × 语种」无启用中的默认任务：跳过并告警，信号保持待确认
-    s.confirmed=true;
-    sigSel.delete(s.signal_id); // 已绑定的移出勾选；被跳过的保留勾选，补配后可再次确认
-    const drama=s.drama;
-    RECORDS.unshift({
-      id:s.signal_id,type:'跟投',dim:s.dim,
-      shortplayName:drama?drama.name:(s.shortplay_name||s.target_id),lang:toLocalLang(s.language_code),
-      scriptNo:s.script_no||'—',scriptName:drama?drama.script:'—',targetId:s.target_id,
-      taskId:boundTaskId(live),out:zeroOutput(),user:CUR_USER,time:schedule||s.receivedAt,
-    });
+    if(!live.length){ // 无法解析该「目标维度 × 语种」：只跳过这一条信号，其余继续，信号保持待确认
+      fails.push({
+        name:s.dim+' '+sigName(s),
+        meta:local||('语种未收录（'+s.language_code+'）'),
+        reason:local?'该「目标维度 × 语种」无启用中的默认自动化任务':'上游语种未收录',
+      });
+      return;
+    }
+    try{
+      s.confirmed=true;
+      sigSel.delete(s.signal_id); // 已绑定的移出勾选；失败的保留勾选，补配后可再次确认
+      const drama=s.drama;
+      RECORDS.unshift({
+        id:s.signal_id,type:'跟投',dim:s.dim,
+        shortplayName:drama?drama.name:(s.shortplay_name||s.target_id),lang:toLocalLang(s.language_code),
+        scriptNo:s.script_no||'—',scriptName:drama?drama.script:'—',targetId:s.target_id,
+        taskId:boundTaskId(live),out:zeroOutput(),user:viewUser,time:schedule||s.receivedAt,
+      });
+    }catch(err){
+      fails.push({name:s.dim+' '+sigName(s),meta:local||('语种未收录（'+s.language_code+'）'),reason:'绑定异常：'+((err&&err.message)||'未知错误')});
+    }
   });
   sigBatch=[];
   document.getElementById('sigConfirmMask').classList.remove('show');
-  if(skip)alert(skip+' 条信号该「目标维度 × 语种」没有启用中的默认任务，已跳过');
   renderSignals(); renderRecords();
-  switchToRecords();
+  showBatchResult('跟投批量确认结果','条信号',total,total-fails.length,fails);
 }
 let demoIdx=0;
 function deliverDemoFollowUp(){
@@ -805,8 +976,230 @@ function deliverDemoFollowUp(){
   receiveFollowUpSignal(DEMO_FOLLOW_UPS[demoIdx++]);
 }
 
+// ---- 淘汰：ELIMINATE 到达 → 人工批量确认 → 把短剧从默认测新 / 跟投自动化任务中移除 → 写执行记录 ----
+// 与跟投一致：信号到达只入列表待确认，不自动执行；无可用默认任务时只跳过该信号，在结果弹窗中列明并保持待确认
+const STOP_SIGNALS=[];
+let stopPage=1, stopPageSize=10, stopPages=1;
+const stopSel=new Set(); // 跨页保留勾选
+// 样例信号：上游 BuildSignal 的 ELIMINATE 形态（仅 product 维度，本期不承接 campaign / material）
+const ELIMINATE_SAMPLES=[
+  {signal_id:'20260910101522_2042776611234455099',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2042776611234455099',
+   language_code:'韩语',script_no:'LA009',shortplay_name:'The Empress of All Lands',
+   reason:'退出期: 近 3 日 ROI<5%，消耗持续下降',confidence:0.85,receivedAt:'2026-09-10 10:15'},
+  {signal_id:'20260910123240_2043310298817762048',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2043310298817762048',
+   language_code:'英语',script_no:'LA013',shortplay_name:'Sweet Wife Knocks',
+   reason:'衰退期: ROI 较峰值下降 55%，近 2 日消耗腰斩',confidence:0.80,receivedAt:'2026-09-10 12:32'},
+  {signal_id:'20260910154418_2045112233445566778',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2045112233445566778',
+   language_code:'中文',script_no:'LA003',shortplay_name:'Auntie, I Love You',
+   reason:'退出期: 连续 3 日亏损，已低于止损线',confidence:0.85,receivedAt:'2026-09-10 15:44'},
+  {signal_id:'20260911091805_2041056509957242881',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2041056509957242881',
+   language_code:'马来西亚语',script_no:'LA018',shortplay_name:'Marry Me, Stranger',
+   reason:'衰退期: 近 2 日 ROI 较峰值下降 61%',confidence:0.80,receivedAt:'2026-09-11 09:18'},
+  {signal_id:'20260911094427_2046485173620441090',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2046485173620441090',
+   language_code:'印尼语',script_no:'LA045',shortplay_name:'Watch Out! She\'s the Daughter of Zeus',
+   reason:'退出期: 近 3 日消耗为 0，判定退出',confidence:0.85,receivedAt:'2026-09-11 09:44'},
+  {signal_id:'20260911102816_2046001122334455111',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2046001122334455111',
+   language_code:'泰语',script_no:'LA015',shortplay_name:'Reborn as the Family Pet',
+   reason:'衰退期: 近 2 日 ROI 较峰值下降 53%',confidence:0.80,receivedAt:'2026-09-11 10:28'},
+  {signal_id:'20260911113942_2046112233445566222',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2046112233445566222',
+   language_code:'英语',script_no:'LA020',shortplay_name:'One Bowl to Start',
+   reason:'退出期: 连续 4 日 ROI<10%',confidence:0.85,receivedAt:'2026-09-11 11:39'},
+  {signal_id:'20260911140507_2046223344556677333',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2046223344556677333',
+   language_code:'韩语',script_no:'LA011',shortplay_name:'The Concubine Rises',
+   reason:'衰退期: 近 2 日消耗占比不足 20%',confidence:0.80,receivedAt:'2026-09-11 14:05'},
+  {signal_id:'20260911152633_2046334455667788444',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2046334455667788444',
+   language_code:'中文',script_no:'LA012',shortplay_name:'The Supreme Son-in-Law',
+   reason:'退出期: 累计 ROI 低于 10%，已触达止损线',confidence:0.85,receivedAt:'2026-09-11 15:26'},
+  {signal_id:'20260912101855_2046445566778899555',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2046445566778899555',
+   language_code:'英语',script_no:'LA016',shortplay_name:'Ex-Husband, Please Leave',
+   reason:'衰退期: ROI 较峰值下降 49%，CTR 同步下滑',confidence:0.80,receivedAt:'2026-09-12 10:18'},
+  {signal_id:'20260912114721_2046556677889900666',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2046556677889900666',
+   language_code:'韩语',script_no:'LA022',shortplay_name:'The White Moonlight Returns',
+   reason:'退出期: 近 3 日 ROI<5%，无回升迹象',confidence:0.85,receivedAt:'2026-09-12 11:47'},
+];
+const DEMO_ELIMINATES=[
+  {signal_id:'stop_demo_01',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2041880011223344556',
+   language_code:'韩语',script_no:'LA001',shortplay_name:'The Substitute Wife',
+   reason:'退出期: 近 3 日 ROI<5%',confidence:0.85},
+  {signal_id:'stop_demo_02',signal_type:'ELIMINATE',target_dimension:'product',target_id:'2041122334455667788',
+   language_code:'英语',script_no:'LA008',shortplay_name:'Kiss Under the Sunset',
+   reason:'衰退期: ROI 较峰值下降 58%',confidence:0.80},
+];
+function receiveEliminateSignal(sig,receivedAt){
+  if(STOP_SIGNALS.some(s=>s.signal_id===sig.signal_id))return; // 幂等：同 signal_id 重复投递不重复受理
+  if(sig.signal_type!=='ELIMINATE'||sig.target_dimension!=='product')return; // 本期只承接 product 维度淘汰
+  // 信号到达只入列表待确认，不自动执行——移除由用户「批量确认」触发
+  STOP_SIGNALS.unshift({...sig,dim:DIM_NAME[sig.target_dimension]||'—',receivedAt:receivedAt||nowStr(),
+    drama:dramaByScript(sig.script_no),confirmed:false});
+  stopPage=1;
+  renderStopSignals();
+}
+function showStopDetail(id){
+  const s=STOP_SIGNALS.find(x=>x.signal_id===id);
+  if(!s)return;
+  const raw={
+    signal_id:s.signal_id,signal_type:s.signal_type,target_dimension:s.target_dimension,target_id:s.target_id,
+    language_code:s.language_code,script_no:s.script_no,shortplay_name:s.shortplay_name,
+    reason:s.reason,confidence:s.confidence,
+  };
+  document.getElementById('sigDetail').textContent=JSON.stringify(raw,null,2);
+  document.getElementById('sigMask').classList.add('show');
+}
+// 该信号按语种解析出的默认任务：测新取当前操作人该语种启用条目，跟投取「短剧 × 语种」启用条目（语种不在对照表则为空）
+function eliminateTargets(s){
+  const local=toLocalLang(s.language_code);
+  if(!local)return {lang:'',test:[],follow:[]};
+  return {lang:local,test:liveEntries(keyTest(local)),follow:liveEntries(keyFollow('短剧',local))};
+}
+const hasEliminateTargets=t=>!!(t.test.length||t.follow.length);
+// 执行记录任务列：按来源展示本次移除涉及的默认任务
+function removedTaskId(t){
+  const parts=[];
+  if(t.test.length)parts.push('测新 '+boundTaskId(t.test));
+  if(t.follow.length)parts.push('跟投 '+boundTaskId(t.follow));
+  return parts.join('；')||'—';
+}
+function updateStopSelCount(){
+  document.getElementById('stopSelCount').textContent=stopSel.size;
+}
+function markStopSel(id,on){if(on)stopSel.add(id);else stopSel.delete(id);}
+function renderStopSignals(){
+  const lang=document.getElementById('stopLang').value;
+  const st=document.getElementById('stopStatus').value;
+  const kw=(document.getElementById('stopKw').value||'').trim().toLowerCase();
+  const d1=document.getElementById('stopDate1').value, d2=document.getElementById('stopDate2').value;
+  const list=STOP_SIGNALS.filter(s=>
+    (!lang||s.language_code===lang)
+    &&(!st||(st==='待确认'?!s.confirmed:s.confirmed))
+    &&(!kw||((s.shortplay_name||'')+' '+s.script_no+' '+s.target_id+' '+(s.drama?s.drama.name:'')).toLowerCase().includes(kw))
+    &&(!d1||s.receivedAt.slice(0,10)>=d1)&&(!d2||s.receivedAt.slice(0,10)<=d2));
+  const total=list.length;
+  if(stopPage>Math.max(1,Math.ceil(total/stopPageSize)))stopPage=1;
+  const slice=list.slice((stopPage-1)*stopPageSize,stopPage*stopPageSize);
+  document.getElementById('stopTable').innerHTML=slice.map(s=>
+    '<tr data-stop-signal="'+s.signal_id+'">'
+    +'<td><input type="checkbox" class="stop-checkbox" data-id="'+s.signal_id+'"'+(s.confirmed?' disabled title="已淘汰"':(stopSel.has(s.signal_id)?' checked':''))+'></td>'
+    +'<td>'+s.receivedAt+'</td>'
+    +'<td>'+s.signal_id+'</td>'
+    +'<td>'+s.dim+'</td>'
+    +'<td>'+s.target_id+'</td>'
+    +'<td>'+sigName(s)+'</td>'
+    +'<td>'+s.language_code+'</td>'
+    +'<td>'+(s.script_no||'—')+'</td>'
+    +'<td>'+(s.confidence*100).toFixed(0)+'%</td>'
+    +'<td class="reason">'+s.reason+'</td>'
+    +'<td>'+(s.confirmed?'<span class="tag tag-gray">已淘汰</span>':'<span class="tag tag-amber">待确认</span>')+'</td>'
+    +'<td><button class="btn" onclick="showStopDetail(\''+s.signal_id+'\')">查看</button></td></tr>').join('');
+  updateStopSelCount();
+  updateStopPager(total);
+}
+function stopSearch(){stopPage=1;renderStopSignals();}
+function stopPrevPage(){if(stopPage>1){stopPage--;renderStopSignals();}}
+function stopNextPage(){if(stopPage<stopPages){stopPage++;renderStopSignals();}}
+function setStopPageSize(v){stopPageSize=+v;stopPage=1;renderStopSignals();}
+function updateStopPager(total){
+  stopPages=Math.max(1,Math.ceil(total/stopPageSize));
+  document.getElementById('stopPagerInfo').textContent='共 '+total+' 条 · 第 '+stopPage+'/'+stopPages+' 页';
+  document.getElementById('stopPrev').disabled=stopPage<=1;
+  document.getElementById('stopNext').disabled=stopPage>=stopPages;
+}
+document.querySelector('.stop-checkbox-all').addEventListener('change',e=>{
+  [...document.querySelectorAll('#stopTable .stop-checkbox')].forEach(c=>{
+    if(c.disabled)return; // 已淘汰的不可勾，全选自动跳过
+    c.checked=e.target.checked;
+    markStopSel(c.dataset.id,e.target.checked);
+  });
+  updateStopSelCount();
+});
+document.getElementById('stopTable').addEventListener('change',e=>{
+  if(!e.target.classList.contains('stop-checkbox'))return;
+  markStopSel(e.target.dataset.id,e.target.checked);
+  updateStopSelCount();
+});
+function resetStopSignals(){
+  ['stopLang','stopStatus','stopKw','stopDate1','stopDate2'].forEach(id=>{document.getElementById(id).value='';});
+  stopPage=1;
+  renderStopSignals();
+}
+// ---- 批量确认淘汰：勾选信号 → 弹窗（信号清单 + 将要移除的测新 / 跟投默认任务）→ 立即移除 ----
+let stopBatch=[];
+function batchConfirmStop(){
+  const sel=[...stopSel].map(id=>STOP_SIGNALS.find(s=>s.signal_id===id)).filter(s=>s&&!s.confirmed);
+  if(!sel.length){alert('请先勾选要确认的淘汰信号');return;}
+  stopBatch=sel;
+  document.getElementById('stopConfirmCount').textContent=stopBatch.length;
+  document.getElementById('stopConfirmList').textContent=stopBatch.map(s=>
+    s.dim+' '+sigName(s)+(RECORDS.some(r=>r.type==='淘汰'&&r.targetId===s.target_id)?'（已有淘汰记录）':'')).join('、');
+  document.getElementById('stopConfirmTasks').innerHTML=stopTaskGridHTML(stopBatch);
+  document.getElementById('stopConfirmMask').classList.add('show');
+}
+// 列出本批涉及的语种及将要移除的测新 / 跟投默认任务；某来源无启用条目则标「未配置」
+function stopTaskGridHTML(batch){
+  const combos=[];
+  batch.forEach(s=>{
+    const l=toLocalLang(s.language_code);
+    if(l&&!combos.includes(l))combos.push(l);
+  });
+  let html='<table><thead><tr><th>来源</th><th>语种</th><th>移除自 Meta 任务</th><th>移除自 TikTok 任务</th></tr></thead><tbody>';
+  if(!combos.length)return html+'<tr><td colspan="4"><span class="cell-muted">本批没有可解析的语种</span></td></tr></tbody></table>';
+  const addRows=(source,lang,list)=>{
+    if(!list.length){
+      html+='<tr><td>'+source+'</td><td>'+lang+'</td><td><span class="cell-muted">未配置</span></td><td><span class="cell-muted">未配置</span></td></tr>';
+      return;
+    }
+    list.forEach(e=>{
+      html+='<tr><td>'+source+'</td><td>'+lang+'</td>'
+        +'<td>'+(e.meta?nameById('meta',e.meta):'<span class="cell-muted">未配置</span>')+'</td>'
+        +'<td>'+(e.tt?nameById('tt',e.tt):'<span class="cell-muted">未配置</span>')+'</td></tr>';
+    });
+  };
+  combos.forEach(lang=>{
+    addRows('测新',lang,liveEntries(keyTest(lang)));
+    addRows('跟投（短剧 × 语种）',lang,liveEntries(keyFollow('短剧',lang)));
+  });
+  return html+'</tbody></table>';
+}
+function cancelStopBatch(){stopBatch=[];document.getElementById('stopConfirmMask').classList.remove('show');}
+function confirmStopBatch(){
+  if(!stopBatch.length)return;
+  const total=stopBatch.length, fails=[];
+  stopBatch.forEach(s=>{
+    const t=eliminateTargets(s);
+    if(!hasEliminateTargets(t)){ // 该语种两侧都没有启用中的默认任务：只跳过这一条信号，其余继续
+      fails.push({
+        name:s.dim+' '+sigName(s),
+        meta:t.lang||('语种未收录（'+s.language_code+'）'),
+        reason:t.lang?'该语种在测新与跟投均无启用中的默认自动化任务':'上游语种未收录',
+      });
+      return;
+    }
+    try{
+      s.confirmed=true;
+      stopSel.delete(s.signal_id); // 已淘汰的移出勾选；失败的保留勾选，补配后可再次确认
+      const drama=s.drama;
+      RECORDS.unshift({
+        id:s.signal_id,type:'淘汰',dim:'短剧',
+        shortplayName:drama?drama.name:(s.shortplay_name||s.target_id),lang:t.lang,
+        scriptNo:s.script_no||'—',scriptName:drama?drama.script:'—',targetId:s.target_id,
+        taskId:removedTaskId(t),out:null,user:viewUser,time:nowStr(), // 无排期：确认即执行，时间取确认时间
+      });
+    }catch(err){
+      fails.push({name:s.dim+' '+sigName(s),meta:t.lang||('语种未收录（'+s.language_code+'）'),reason:'移除异常：'+((err&&err.message)||'未知错误')});
+    }
+  });
+  stopBatch=[];
+  document.getElementById('stopConfirmMask').classList.remove('show');
+  renderStopSignals(); renderRecords();
+  showBatchResult('淘汰批量确认结果','条信号',total,total-fails.length,fails);
+}
+let demoStopIdx=0;
+function deliverDemoEliminate(){
+  if(demoStopIdx>=DEMO_ELIMINATES.length)return alert('演示信号已全部投递，刷新页面可重置');
+  receiveEliminateSignal(DEMO_ELIMINATES[demoStopIdx++]);
+}
+
 // ---- 搜索下拉组件（绑定自动化任务）----
-// mtOnly=true 时只列「指定了素材类型」的任务（素材维度专用），其余维度列全量
+// mtOnly=true 时只列「指定了素材类型」的任务（素材维度专用）
 function ssHTML(platform, selId, mtOnly, role, key){
   const selName=selId?nameById(platform,selId):'';
   const pool=mtOnly?taskList(platform).filter(t=>t.mt):taskList(platform);
@@ -857,21 +1250,15 @@ function setBind(key,platform,val){
   b[platform]=val;
   bindings[key]=b;
 }
-// 场景切换：测新按操作人维护（键=语种），跟投归「系统」全局一版（键=目标维度 × 语种）
+// 场景切换：测新按操作人维护（键=语种），跟投按操作人维护（键=目标维度 × 语种）
 function setScene(scene){
   curScene=scene;
   document.querySelectorAll('#taskSceneTabs .scene-tab').forEach(t=>t.classList.toggle('active',t.dataset.scene===scene));
   document.getElementById('taskTitle').textContent=scene+'默认自动化任务';
   document.getElementById('taskHint').textContent=scene==='跟投'
-    ?'系统全局一版，仅管理员可维护；按「目标维度 × 语种」组织，同一组合可配多条，解析时取全部启用中的条目；定向包取任务首部短剧，TikTok 商品自动匹配失败后随机兜底'
-    :'同一语种可配置多条默认任务，解析时取全部启用中的条目；定向包取任务首部短剧，TikTok 商品自动匹配失败后随机兜底';
-  rerenderTaskTable();
-}
-// 角色切换：跟投配置仅管理员可见可改（开发期从登录态取，此处供评审切换查看）
-function setRole(role){
-  CUR_ROLE=role;
-  document.querySelector('#taskSceneTabs .scene-tab[data-scene="跟投"]').hidden=role!=='admin';
-  if(role!=='admin'&&curScene==='跟投'){setScene('测新');return;} // setScene 内已重渲染
+    ?'按操作人逐人一版；按「目标维度 × 语种」组织，同一组合可配多条，解析时取全部启用中的条目；定向包取任务首部短剧，TikTok 商品自动匹配失败后随机兜底'
+    :'按操作人逐人一版；同一语种可配置多条默认任务，解析时取全部启用中的条目；定向包取任务首部短剧，TikTok 商品自动匹配失败后随机兜底';
+  updateTaskOwnerHint();
   rerenderTaskTable();
 }
 function rerenderTaskTable(){
@@ -967,7 +1354,7 @@ function removeTask(a,b,c){
   const isFollow=curScene==='跟投';
   const label=isFollow?a+' × '+b:a;
   const restEnabled=entries(key).filter((x,i)=>i!==idx&&x.enabled).length;
-  const warn=e.enabled&&!restEnabled?'删除后「'+label+'」将没有启用中的默认任务，会跳过并告警。':'';
+  const warn=e.enabled&&!restEnabled?'删除后「'+label+'」将没有启用中的默认任务，相关目标会在批量执行结果中记为失败。':'';
   if(!confirm('删除「'+label+'」的这条'+curScene+'默认配置？'+warn))return;
   bindings[key].splice(idx,1);
   if(!bindings[key].length)delete bindings[key]; // 最后一条也删掉时，整个键移除
@@ -1116,29 +1503,54 @@ function taskGridHTML(){
   return html+'</tbody></table>';
 }
 function cancelBatch(){batchSel=[];document.getElementById('detailMask').classList.remove('show');}
+// ---- 批量执行结果：三处批量确认共用；按短剧级统计，单条失败只跳过自身，不影响同批其他目标 ----
+function showBatchResult(title,unit,total,ok,fails){
+  document.getElementById('resultTitle').textContent=title;
+  document.getElementById('resultTotal').textContent=total;
+  document.getElementById('resultOk').textContent=ok;
+  document.getElementById('resultFail').textContent=fails.length;
+  document.getElementById('resultUnitHint').textContent='本批共 '+total+' '+unit+'，按短剧级统计：单条失败只跳过自身，同批其他目标照常执行。';
+  document.getElementById('resultFailRow').hidden=!fails.length;
+  document.getElementById('resultFailTable').innerHTML=fails.length
+    ?'<table><thead><tr><th>目标</th><th>维度 / 语种</th><th>失败原因</th></tr></thead><tbody>'
+      +fails.map(f=>'<tr><td>'+f.name+'</td><td>'+f.meta+'</td><td>'+f.reason+'</td></tr>').join('')
+      +'</tbody></table>'
+    :'';
+  document.getElementById('resultOkHint').textContent=ok?('成功 '+ok+' '+unit+'已写入执行记录。'):'';
+  document.getElementById('resultRecordsBtn').hidden=!ok;
+  document.getElementById('resultMask').classList.add('show');
+}
+function closeResult(){document.getElementById('resultMask').classList.remove('show');}
+function resultToRecords(){closeResult();switchToRecords();}
 function confirmBatch(){
   if(!batchSel.length)return;
   const sched={};
   document.querySelectorAll('#detailSchedules .detail-schedule').forEach(i=>{sched[i.dataset.id]=(i.value||'').replace('T',' ');});
-  let skip=0;
+  const total=batchSel.length, fails=[];
   batchSel.forEach(d=>{
     const live=liveEntries(keyTest(d.lang));
-    if(!live.length){skip++;return;} // 该语种无启用中的默认自动化任务：跳过并告警
-    dramaTest[d.id]='passed';
-    dramaSel.delete(d.id); // 已发起的移出勾选；被跳过的保留勾选，补配后可重新发起
-    prependRecord(d,sched[d.id]||'立即',live); // 开发期：分别调用 Meta / TikTok 自动化任务系统绑定短剧
+    if(!live.length){ // 该语种无启用中的默认自动化任务：只跳过这一部，其余短剧继续
+      fails.push({name:d.id+' '+d.name,meta:d.lang||'—',reason:'该语种无启用中的默认自动化任务'});
+      return;
+    }
+    try{
+      prependRecord(d,sched[d.id]||'立即',live); // 开发期：分别调用 Meta / TikTok 自动化任务系统绑定短剧
+      dramaTest[d.id]='passed';
+      dramaSel.delete(d.id); // 已发起的移出勾选；失败的保留勾选，补配后可重新发起
+    }catch(err){
+      fails.push({name:d.id+' '+d.name,meta:d.lang||'—',reason:'绑定异常：'+((err&&err.message)||'未知错误')});
+    }
   });
   batchSel=[];
   document.getElementById('detailMask').classList.remove('show');
-  if(skip)alert(skip+' 部短剧该语种没有启用中的默认自动化任务，已跳过');
   renderDramaTable(); // 已发起的转为「不可再发起」，勾选与批量区计数随之刷新
-  switchToRecords();
+  showBatchResult('测新批量发起结果','部短剧',total,total-fails.length,fails);
 }
 function prependRecord(d,schedule,live){
   RECORDS.unshift({
     id:'sg_manual_'+String(recSeq++).padStart(3,'0'),
     type:'测新',dim:'短剧',shortplayName:d.name,lang:d.lang,scriptNo:d.id,scriptName:d.script,targetId:d.id,
-    taskId:boundTaskId(live),out:zeroOutput(),user:CUR_USER,time:schedule,
+    taskId:boundTaskId(live),out:zeroOutput(),user:viewUser,time:schedule,
   });
   renderRecords();
 }
@@ -1168,7 +1580,7 @@ function renderRecords(){
   const tb=document.getElementById('recTableBody');
   tb.innerHTML=slice.map(r=>
     '<tr data-signal-id="'+r.id+'"><td>'+r.id+'</td>'
-    +'<td><span class="tag '+(r.type==='测新'?'tag-green':'tag-blue')+'">'+r.type+'</span></td>'
+    +'<td><span class="tag '+(r.type==='测新'?'tag-green':r.type==='跟投'?'tag-blue':'tag-red')+'">'+r.type+'</span></td>'
     +'<td>'+r.dim+'</td><td>'+r.shortplayName+'</td><td>'+r.lang+'</td>'
     +'<td>'+r.scriptNo+'</td><td>'+r.scriptName+'</td>'
     +'<td class="rec-task">'+(r.taskId||'—')+'</td>'
@@ -1203,11 +1615,14 @@ function switchToRecords(){
 }
 
 // ---- 初始化 ----
+document.getElementById('viewUserSel').innerHTML=USERS.map(u=>'<option>'+u+'</option>').join('');
+applyView(); // 初始化身份 / 视角，并渲染视角用户的默认自动化任务表
 renderDramaTable();
-setRole(CUR_ROLE); // 角色决定跟投 tab 可见性，并渲染默认自动化任务表
 FOLLOW_UP_SAMPLES.forEach(s=>receiveFollowUpSignal(s,s.receivedAt)); // 跟投样例走真实信号处理路径
+ELIMINATE_SAMPLES.forEach(s=>receiveEliminateSignal(s,s.receivedAt)); // 淘汰样例走真实信号处理路径
 renderRecords();
 renderSignals();
+renderStopSignals();
 </script>
 </body>
 </html>
