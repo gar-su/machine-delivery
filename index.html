@@ -224,6 +224,12 @@
       <input type="date" class="date-input" id="drOnline1"><span style="color:var(--muted)">至</span><input type="date" class="date-input" id="drOnline2">
       <label>初次投放时间</label>
       <input type="date" class="date-input" id="drFirst1"><span style="color:var(--muted)">至</span><input type="date" class="date-input" id="drFirst2">
+      <label>IAA限制类型</label>
+      <select id="drIaaType">
+        <option value="">全部</option><option>按照约定时间上线</option><option>待定</option><option>不限制</option>
+      </select>
+      <label>IAA约定可上线时间</label>
+      <input type="date" class="date-input" id="drIaa1"><span style="color:var(--muted)">至</span><input type="date" class="date-input" id="drIaa2">
       <button class="btn-primary" onclick="drSearch()">查询</button>
     </div>
     <div class="batch-form">
@@ -234,7 +240,7 @@
       </div>
     </div>
     <table>
-      <thead><tr><th><input type="checkbox" class="dr-checkbox-all"></th><th>剧本编号</th><th>剧本名</th><th>短剧名</th><th>语言</th><th>上线时间</th><th>初次投放时间</th><th>上线状态</th></tr></thead>
+      <thead><tr><th><input type="checkbox" class="dr-checkbox-all"></th><th>剧本编号</th><th>剧本名</th><th>短剧名</th><th>语言</th><th>上线时间</th><th>初次投放时间</th><th>IAA限制类型</th><th>IAA约定可上线时间</th><th>上线状态</th></tr></thead>
       <tbody id="drTable"></tbody>
     </table>
     <div style="display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:12px">
@@ -517,37 +523,38 @@ let identity='admin'; // admin=管理员身份（可切换视角用户）；user
 let viewUser=SELF_USER; // 当前视角用户：模板维护、绑定解析与执行记录操作人均以此人为准
 // 测新清单数据：剧本（编号 script）与短剧两级；isNew=true 表示由 NEW_DRAMA_ONLINE 信号提醒进入（仅提醒，不自动触发测新）
 // onlineAt=上线 / 预上线时间，firstDeliverAt=初次投放时间（两者均由上游带入，初次投放时间为空表示上游无投放记录）
+// iaaType / iaaOnlineAt=IAA限制类型与IAA约定可上线时间，来源于剧本库（上游），本系统只展示不派生；为空显示 —
 // 演示用：以当前东八区时间为基准生成未来时间，让「初次投放时间未到 → 排期默认带出」在任何时候打开原型都可见
 const demoFuture=(days,time)=>{
   const t=new Date(Date.now()+8*3600e3+days*86400e3);
   return t.toISOString().slice(0,10)+' '+time;
 };
 const DRAMAS=[
-  {id:'LA001',script:'替嫁新娘',name:'霸总的替嫁新娘',lang:'韩语',isNew:true,onlineAt:'2026-08-14 10:20',firstDeliverAt:demoFuture(2,'10:00')},
-  {id:'LA002',script:'都市医仙',name:'重生之都市医仙',lang:'英语',isNew:true,onlineAt:'2026-08-14 11:05',firstDeliverAt:demoFuture(5,'09:30')},
-  {id:'LA003',script:'小姨我爱你',name:'小姨我爱你',lang:'中文',isNew:true,onlineAt:'2026-08-15 09:30',firstDeliverAt:''},
-  {id:'LA004',script:'小娇妻马甲',name:'小娇妻马甲藏不住了',lang:'韩语',onlineAt:'2026-07-28 14:00',firstDeliverAt:'2026-07-29 10:12'},
-  {id:'LA005',script:'闪婚老公',name:'闪婚老公是大佬',lang:'韩语',onlineAt:'2026-07-26 16:40',firstDeliverAt:'2026-07-27 09:05'},
-  {id:'LA006',script:'天才萌宝',name:'天才萌宝找上门',lang:'泰语',onlineAt:'2026-07-15 10:00',firstDeliverAt:'2026-07-16 11:30'},
-  {id:'LA007',script:'替身白月光',name:'总裁的替身白月光',lang:'英语',onlineAt:'2026-07-10 09:15',firstDeliverAt:'2026-07-11 08:40'},
-  {id:'LA008',script:'落日余晖',name:'落日余晖下的吻',lang:'英语',onlineAt:'2026-07-22 15:20',firstDeliverAt:'2026-07-23 10:00'},
-  {id:'LA009',script:'国色天香',name:'国色天香',lang:'韩语',onlineAt:'2026-07-05 11:00',firstDeliverAt:'2026-07-06 09:20'},
-  {id:'LA010',script:'逆光而行',name:'逆光而行',lang:'英语',onlineAt:'2026-08-01 13:45',firstDeliverAt:''},
-  {id:'LA011',script:'宠妃升职记',name:'宠妃升职记',lang:'韩语',onlineAt:'2026-07-30 17:10',firstDeliverAt:'2026-07-31 10:45'},
-  {id:'LA012',script:'至尊龙婿',name:'至尊龙婿',lang:'中文',onlineAt:'2026-07-03 08:50',firstDeliverAt:'2026-07-04 09:00'},
-  {id:'LA013',script:'甜妻上门',name:'甜妻上门',lang:'英语',onlineAt:'2026-08-05 14:25',firstDeliverAt:'2026-08-06 09:30'},
-  {id:'LA014',script:'隐婚妻子',name:'大佬的隐婚妻子',lang:'韩语',onlineAt:'2026-07-18 12:00',firstDeliverAt:'2026-07-19 10:10'},
-  {id:'LA015',script:'团宠',name:'重生的我成了团宠',lang:'泰语',onlineAt:'2026-07-12 09:40',firstDeliverAt:'2026-07-13 11:00'},
-  {id:'LA016',script:'前夫',name:'前夫请走开',lang:'英语',onlineAt:'2026-08-08 16:15',firstDeliverAt:''},
-  {id:'LA017',script:'宠妻',name:'将军的宠妻',lang:'中文',onlineAt:'2026-07-08 10:30',firstDeliverAt:'2026-07-09 09:15'},
-  {id:'LA018',script:'医妃天下',name:'医妃天下',lang:'马来语',onlineAt:'2026-07-01 09:00',firstDeliverAt:''},
-  {id:'LA019',script:'迷人娇妻',name:'娇妻太迷人',lang:'韩语',onlineAt:'2026-07-25 13:20',firstDeliverAt:'2026-07-26 10:05'},
-  {id:'LA020',script:'开局一个碗',name:'开局一个碗',lang:'英语',onlineAt:'2026-07-07 15:50',firstDeliverAt:'2026-07-08 09:45'},
-  {id:'LA021',script:'林深时见鹿',name:'林深时见鹿',lang:'中文',onlineAt:'2026-08-11 11:35',firstDeliverAt:'2026-08-12 10:20'},
-  {id:'LA022',script:'重生白月光',name:'白月光她重生归来',lang:'韩语',onlineAt:'2026-07-19 08:25',firstDeliverAt:'2026-07-20 09:50'},
-  {id:'LA023',script:'隐婚总裁',name:'隐婚总裁夜夜求撩',lang:'英语',onlineAt:'2026-08-03 12:40',firstDeliverAt:'2026-08-04 10:30'},
-  {id:'LA024',script:'福气农家',name:'穿越之福气农家',lang:'泰语',onlineAt:'2026-07-09 14:05',firstDeliverAt:''},
-  {id:'LA025',script:'腹黑王爷',name:'腹黑王爷宠上瘾',lang:'中文',onlineAt:'2026-07-16 10:55',firstDeliverAt:'2026-07-17 09:25'},
+  {id:'LA001',script:'替嫁新娘',name:'霸总的替嫁新娘',lang:'韩语',isNew:true,onlineAt:'2026-08-14 10:20',firstDeliverAt:demoFuture(2,'10:00'),iaaType:'按照约定时间上线',iaaOnlineAt:'2026-08-20 10:00'},
+  {id:'LA002',script:'都市医仙',name:'重生之都市医仙',lang:'英语',isNew:true,onlineAt:'2026-08-14 11:05',firstDeliverAt:demoFuture(5,'09:30'),iaaType:'按照约定时间上线',iaaOnlineAt:'2026-08-25 09:30'},
+  {id:'LA003',script:'小姨我爱你',name:'小姨我爱你',lang:'中文',isNew:true,onlineAt:'2026-08-15 09:30',firstDeliverAt:'',iaaType:'待定',iaaOnlineAt:''},
+  {id:'LA004',script:'小娇妻马甲',name:'小娇妻马甲藏不住了',lang:'韩语',onlineAt:'2026-07-28 14:00',firstDeliverAt:'2026-07-29 10:12',iaaType:'不限制',iaaOnlineAt:''},
+  {id:'LA005',script:'闪婚老公',name:'闪婚老公是大佬',lang:'韩语',onlineAt:'2026-07-26 16:40',firstDeliverAt:'2026-07-27 09:05',iaaType:'按照约定时间上线',iaaOnlineAt:'2026-08-01 10:12'},
+  {id:'LA006',script:'天才萌宝',name:'天才萌宝找上门',lang:'泰语',onlineAt:'2026-07-15 10:00',firstDeliverAt:'2026-07-16 11:30',iaaType:'不限制',iaaOnlineAt:''},
+  {id:'LA007',script:'替身白月光',name:'总裁的替身白月光',lang:'英语',onlineAt:'2026-07-10 09:15',firstDeliverAt:'2026-07-11 08:40',iaaType:'',iaaOnlineAt:''},
+  {id:'LA008',script:'落日余晖',name:'落日余晖下的吻',lang:'英语',onlineAt:'2026-07-22 15:20',firstDeliverAt:'2026-07-23 10:00',iaaType:'按照约定时间上线',iaaOnlineAt:'2026-07-30 15:00'},
+  {id:'LA009',script:'国色天香',name:'国色天香',lang:'韩语',onlineAt:'2026-07-05 11:00',firstDeliverAt:'2026-07-06 09:20',iaaType:'待定',iaaOnlineAt:''},
+  {id:'LA010',script:'逆光而行',name:'逆光而行',lang:'英语',onlineAt:'2026-08-01 13:45',firstDeliverAt:'',iaaType:'按照约定时间上线',iaaOnlineAt:'2026-08-06 13:45'},
+  {id:'LA011',script:'宠妃升职记',name:'宠妃升职记',lang:'韩语',onlineAt:'2026-07-30 17:10',firstDeliverAt:'2026-07-31 10:45',iaaType:'不限制',iaaOnlineAt:''},
+  {id:'LA012',script:'至尊龙婿',name:'至尊龙婿',lang:'中文',onlineAt:'2026-07-03 08:50',firstDeliverAt:'2026-07-04 09:00',iaaType:'按照约定时间上线',iaaOnlineAt:'2026-07-15 08:50'},
+  {id:'LA013',script:'甜妻上门',name:'甜妻上门',lang:'英语',onlineAt:'2026-08-05 14:25',firstDeliverAt:'2026-08-06 09:30',iaaType:'待定',iaaOnlineAt:''},
+  {id:'LA014',script:'隐婚妻子',name:'大佬的隐婚妻子',lang:'韩语',onlineAt:'2026-07-18 12:00',firstDeliverAt:'2026-07-19 10:10',iaaType:'按照约定时间上线',iaaOnlineAt:'2026-08-10 12:00'},
+  {id:'LA015',script:'团宠',name:'重生的我成了团宠',lang:'泰语',onlineAt:'2026-07-12 09:40',firstDeliverAt:'2026-07-13 11:00',iaaType:'',iaaOnlineAt:''},
+  {id:'LA016',script:'前夫',name:'前夫请走开',lang:'英语',onlineAt:'2026-08-08 16:15',firstDeliverAt:'',iaaType:'不限制',iaaOnlineAt:''},
+  {id:'LA017',script:'宠妻',name:'将军的宠妻',lang:'中文',onlineAt:'2026-07-08 10:30',firstDeliverAt:'2026-07-09 09:15',iaaType:'按照约定时间上线',iaaOnlineAt:'2026-07-20 10:30'},
+  {id:'LA018',script:'医妃天下',name:'医妃天下',lang:'马来语',onlineAt:'2026-07-01 09:00',firstDeliverAt:'',iaaType:'待定',iaaOnlineAt:''},
+  {id:'LA019',script:'迷人娇妻',name:'娇妻太迷人',lang:'韩语',onlineAt:'2026-07-25 13:20',firstDeliverAt:'2026-07-26 10:05',iaaType:'按照约定时间上线',iaaOnlineAt:'2026-07-28 13:20'},
+  {id:'LA020',script:'开局一个碗',name:'开局一个碗',lang:'英语',onlineAt:'2026-07-07 15:50',firstDeliverAt:'2026-07-08 09:45',iaaType:'',iaaOnlineAt:''},
+  {id:'LA021',script:'林深时见鹿',name:'林深时见鹿',lang:'中文',onlineAt:'2026-08-11 11:35',firstDeliverAt:'2026-08-12 10:20',iaaType:'按照约定时间上线',iaaOnlineAt:'2026-08-18 11:35'},
+  {id:'LA022',script:'重生白月光',name:'白月光她重生归来',lang:'韩语',onlineAt:'2026-07-19 08:25',firstDeliverAt:'2026-07-20 09:50',iaaType:'不限制',iaaOnlineAt:''},
+  {id:'LA023',script:'隐婚总裁',name:'隐婚总裁夜夜求撩',lang:'英语',onlineAt:'2026-08-03 12:40',firstDeliverAt:'2026-08-04 10:30',iaaType:'按照约定时间上线',iaaOnlineAt:'2026-08-06 12:40'},
+  {id:'LA024',script:'福气农家',name:'穿越之福气农家',lang:'泰语',onlineAt:'2026-07-09 14:05',firstDeliverAt:'',iaaType:'待定',iaaOnlineAt:''},
+  {id:'LA025',script:'腹黑王爷',name:'腹黑王爷宠上瘾',lang:'中文',onlineAt:'2026-07-16 10:55',firstDeliverAt:'2026-07-17 09:25',iaaType:'按照约定时间上线',iaaOnlineAt:'2026-07-18 10:55'},
 ];
 // 从 Meta / TikTok 两个自动化任务系统拉取的自动化任务（外部系统数据，开发期经 API 拉取）
 // mt = 该任务指定了素材类型；素材维度的候选只列带 mt 的任务，其余维度不限
@@ -1408,15 +1415,21 @@ function renderDramaTable(){
   const scripts=kwValues('drScript');
   const d1=document.getElementById('drOnline1').value, d2=document.getElementById('drOnline2').value;
   const f1=document.getElementById('drFirst1').value, f2=document.getElementById('drFirst2').value;
+  const iaaType=document.getElementById('drIaaType').value;
+  const i1=document.getElementById('drIaa1').value, i2=document.getElementById('drIaa2').value;
   const list=DRAMAS.filter(d=>{
     const day=(d.onlineAt||'').slice(0,10); // 取日期部分与 date 控件（YYYY-MM-DD）比较，含首尾
     const firstDay=(d.firstDeliverAt||'').slice(0,10); // 未投放过为空串
+    const iaaDay=(d.iaaOnlineAt||'').slice(0,10); // 剧本库未约定则为空串
     return (!lang||d.lang===lang)
       && (!names.length||names.some(t=>d.name.toLowerCase().includes(t)))
       && (!scripts.length||scripts.some(t=>d.id.toLowerCase().includes(t)))
       && (!d1||day>=d1) && (!d2||day<=d2)
       // 初次投放时间：设了任一端即要求有值且落在区间内（未投放过的空值不因 `''<=f2` 恒真而漏出）
-      && (!f1&&!f2||(!!firstDay&&(!f1||firstDay>=f1)&&(!f2||firstDay<=f2)));
+      && (!f1&&!f2||(!!firstDay&&(!f1||firstDay>=f1)&&(!f2||firstDay<=f2)))
+      && (!iaaType||d.iaaType===iaaType)
+      // IAA约定可上线时间：规则同初次投放时间，未约定的空值在设了任一端时被排除
+      && (!i1&&!i2||(!!iaaDay&&(!i1||iaaDay>=i1)&&(!i2||iaaDay<=i2)));
   });
   const total=list.length;
   if(drPage>Math.max(1,Math.ceil(total/drPageSize)))drPage=1;
@@ -1434,6 +1447,8 @@ function renderDramaTable(){
       +'<td>'+d.lang+'</td>'
       +'<td>'+d.onlineAt+'</td>'
       +'<td>'+(d.firstDeliverAt||'—')+'</td>'
+      +'<td>'+(d.iaaType||'—')+'</td>'
+      +'<td>'+(d.iaaOnlineAt||'—')+'</td>'
       +'<td>'+(d.isNew?'<span class="tag tag-blue">新上线</span>':'<span class="tag tag-gray">已上线</span>')+'</td></tr>');
   });
   updateDrSelCount();
