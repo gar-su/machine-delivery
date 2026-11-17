@@ -183,7 +183,7 @@
       </div>
       <div class="table-wrap">
       <table class="rec-table">
-        <thead><tr><th>信号ID</th><th>类型</th><th>维度</th><th>短剧名</th><th>语言</th><th>剧本编号</th><th>剧本名字</th><th>自动化任务</th><th>广告计划 / 系列</th><th>广告组</th><th>广告</th><th>操作人</th><th>时间（东八时区）</th></tr></thead>
+        <thead><tr><th>信号ID</th><th>类型</th><th>维度</th><th>短剧名</th><th>语言</th><th>剧本编号</th><th>剧本名字</th><th>自动化任务</th><th>广告产出</th><th>操作人</th><th>时间（东八时区）</th></tr></thead>
         <tbody id="recTableBody"></tbody>
       </table>
       </div>
@@ -262,8 +262,8 @@
 <div class="outer-page" id="outer-signals" style="display:none">
   <div class="content">
     <div class="filters">
-      <label>维度</label>
-      <select id="sigDim"><option value="">全部</option><option>短剧</option><option>广告计划</option><option>素材</option></select>
+      <label>信号类型</label>
+      <select id="sigStage"></select>
       <label>语言</label>
       <select id="sigLang"><option value="">全部</option><option>中文</option><option>英语</option><option>韩语</option><option>泰语</option><option>马来西亚语</option><option>印尼语</option><option>越南语</option><option>西班牙语</option><option>阿拉伯语</option></select>
       <label>状态</label>
@@ -283,7 +283,7 @@
       </div>
     </div>
     <table>
-      <thead><tr><th><input type="checkbox" class="sig-checkbox-all"></th><th>接收时间</th><th>信号ID</th><th>维度</th><th>目标ID</th><th>短剧名</th><th>语言 / 剧本</th><th>置信度</th><th>原因</th><th>状态</th><th>详情</th></tr></thead>
+      <thead><tr><th><input type="checkbox" class="sig-checkbox-all"></th><th>接收时间</th><th>信号ID</th><th>信号类型</th><th>维度</th><th>目标ID</th><th>短剧名</th><th>语言 / 剧本</th><th>置信度</th><th>原因</th><th>状态</th><th>详情</th></tr></thead>
       <tbody id="sigTable"></tbody>
     </table>
     <div style="display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:12px">
@@ -740,6 +740,33 @@ let recPage=1, recPageSize=10, recPages=1;
 // ---- 跟投：FOLLOW_UP 信号到达 → 语种取 signal.language_code（经对照表）→ 按「目标维度 × 语种」取该组合下全部启用条目 → 绑定 Meta / TikTok 并写执行记录与信号列表 ----
 // 人工批量确认：信号到达只入列表待确认，勾选后批量确认才绑定；无法解析的信号只跳过自身，在结果弹窗中列明并保持待确认
 const DIM_NAME={product:'短剧',campaign:'广告计划',material:'素材'};
+// 信号类型 = 上游 signal.stageCode 的中文名；缺失或未收录时原样展示，未知值筛不到
+const STAGE_LABEL={
+  product_entry:'入场期',product_growth:'成长期',product_sustained:'稳定期',
+  campaign_growth:'成长期',campaign_sustained:'持续盈利',
+  material_entry:'入场期',material_sustained:'稳定期',
+};
+const sigStage=s=>STAGE_LABEL[s.stageCode]||s.stageCode||'—';
+// 信号类型与维度合并在一个下拉：不同维度的阶段体系独立，选项为「维度 [· 阶段]」，值为 dim[:stageCode]
+const STAGE_OPTS={
+  product:[['product_entry','入场期'],['product_growth','成长期'],['product_sustained','稳定期']],
+  campaign:[['campaign_growth','成长期'],['campaign_sustained','持续盈利']],
+  material:[['material_entry','入场期'],['material_sustained','稳定期']],
+};
+const TYPE_GROUPS=[['短剧','product'],['广告计划','campaign'],['素材','material']];
+function renderStageOptions(){
+  const sel=document.getElementById('sigStage');
+  const cur=sel.value;
+  let html='<option value="">全部</option>';
+  TYPE_GROUPS.forEach(([label,k])=>{
+    html+='<optgroup label="'+label+'">'
+      +'<option value="'+k+'">'+label+'（全部阶段）</option>'
+      +STAGE_OPTS[k].map(([v,t])=>'<option value="'+k+':'+v+'">'+label+' · '+t+'</option>').join('')
+      +'</optgroup>';
+  });
+  sel.innerHTML=html;
+  sel.value=[...sel.options].some(o=>o.value===cur)?cur:'';
+}
 // 语种取值对照：上游 language_code（中文名）→ 本系统语种；未收录即本系统不支持该语言
 const LANG_ALIAS={'马来西亚语':'马来语'};
 const toLocalLang=code=>LANG_ALIAS[code]||(LANGS.includes(code)?code:'');
@@ -751,65 +778,65 @@ let sigPage=1, sigPageSize=10, sigPages=1;
 const sigSel=new Set(); // 跨页保留勾选：翻页重渲染不会丢掉已选信号
 // 样例信号：上游 smart_ad_put 的实际产出形态（BuildSignal），按到达顺序回放（列表最新在最上）
 const FOLLOW_UP_SAMPLES=[
-  {signal_id:'20260908154211_2043880011223344556',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2043880011223344556',
+  {signal_id:'20260908154211_2043880011223344556',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2043880011223344556',stageCode:'product_sustained',
    language_code:'韩语',script_no:'LA009',shortplay_name:'The Empress of All Lands',
    reason:'稳定期: ROI=88.1% > 40%，趋势平稳',confidence:0.82,receivedAt:'2026-09-08 15:42'},
-  {signal_id:'20260908172033_campaign_071',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_071_mno116',
+  {signal_id:'20260908172033_campaign_071',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_071_mno116',stageCode:'campaign_growth',
    language_code:'英语',script_no:'LA013',shortplay_name:'Sweet Wife Knocks',
    reason:'成长期 Campaign: ROI>52% 持续上升',confidence:0.79,receivedAt:'2026-09-08 17:20'},
-  {signal_id:'20260909091157_2046485173620441090',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2046485173620441090',
+  {signal_id:'20260909091157_2046485173620441090',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2046485173620441090',stageCode:'product_growth',
    language_code:'印尼语',script_no:'LA045',shortplay_name:'Watch Out! She\'s the Daughter of Zeus',
    reason:'成长期: ROI>95.9% 且趋势上升98%',confidence:0.87,receivedAt:'2026-09-09 09:11'},
-  {signal_id:'20260909094233_2041826400758923265',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2041826400758923265',
+  {signal_id:'20260909094233_2041826400758923265',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2041826400758923265',stageCode:'product_sustained',
    language_code:'韩语',script_no:'LM009',shortplay_name:'I Loved the Wrong One All Along',
    reason:'稳定期: ROI=95.4% > 40%，趋势平稳',confidence:0.86,receivedAt:'2026-09-09 09:42'},
-  {signal_id:'20260909105512_campaign_108',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_108_mno208',
+  {signal_id:'20260909105512_campaign_108',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_108_mno208',stageCode:'campaign_growth',
    language_code:'马来西亚语',script_no:'LA018',shortplay_name:'Marry Me, Stranger',
    reason:'成长期 Campaign: ROI>40% 持续上升',confidence:0.81,receivedAt:'2026-09-09 10:55'},
-  {signal_id:'20260909110847_2043310298817762048',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'003_Shuer_QT_EN',
+  {signal_id:'20260909110847_2043310298817762048',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'003_Shuer_QT_EN',stageCode:'material_entry',
    language_code:'英语',script_no:'LA007',shortplay_name:'The Tycoon\'s Daughter',
-   reason:'成长期: ROI>120% 且趋势上升35%',confidence:0.83,receivedAt:'2026-09-09 11:08'},
-  {signal_id:'20260909112630_2041056509957242881',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2041056509957242881',
+   reason:'入场期: ROI>120% 且趋势上升35%',confidence:0.83,receivedAt:'2026-09-09 11:08'},
+  {signal_id:'20260909112630_2041056509957242881',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2041056509957242881',stageCode:'product_sustained',
    language_code:'韩语',script_no:'LA001',shortplay_name:'The Substitute Wife',
    reason:'稳定期: ROI=95.4% > 40%，趋势平稳',confidence:0.86,receivedAt:'2026-09-09 11:26'},
-  {signal_id:'20260909131548_2042200488915566011',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2042200488915566011',
+  {signal_id:'20260909131548_2042200488915566011',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2042200488915566011',stageCode:'product_sustained',
    language_code:'英语',script_no:'LA020',shortplay_name:'One Bowl to Start',
    reason:'稳定期: ROI=61.2% > 40%，趋势平稳',confidence:0.80,receivedAt:'2026-09-09 13:15'},
-  {signal_id:'20260909140322_2042776611234455099',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2042776611234455099',
+  {signal_id:'20260909140322_2042776611234455099',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2042776611234455099',stageCode:'product_growth',
    language_code:'泰语',script_no:'LA015',shortplay_name:'Reborn as the Family Pet',
    reason:'成长期: ROI>78% 且趋势上升22%',confidence:0.75,receivedAt:'2026-09-09 14:03'},
-  {signal_id:'20260909154706_009_Lihua_QT_KR',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'009_Lihua_QT_KR',
+  {signal_id:'20260909154706_009_Lihua_QT_KR',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'009_Lihua_QT_KR',stageCode:'material_entry',
    language_code:'韩语',script_no:'LA019',shortplay_name:'Too Charming a Wife',
-   reason:'成长期: ROI>112% 且趋势上升29%',confidence:0.84,receivedAt:'2026-09-09 15:47'},
-  {signal_id:'20260909163041_campaign_133',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_133_mno044',
+   reason:'入场期: ROI>112% 且趋势上升29%',confidence:0.84,receivedAt:'2026-09-09 15:47'},
+  {signal_id:'20260909163041_campaign_133',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_133_mno044',stageCode:'campaign_sustained',
    language_code:'英语',script_no:'LA023',shortplay_name:'The Secret Husband',
    reason:'持续盈利 Campaign: ROI>44% 已持续 6 天',confidence:0.82,receivedAt:'2026-09-09 16:30'},
-  {signal_id:'20260910090512_2045112233445566778',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2045112233445566778',
+  {signal_id:'20260910090512_2045112233445566778',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2045112233445566778',stageCode:'product_sustained',
    language_code:'中文',script_no:'LA003',shortplay_name:'Auntie, I Love You',
-   reason:'持续盈利短剧: ROI>40% 已持续 5 天',confidence:0.78,receivedAt:'2026-09-10 09:05'},
+   reason:'稳定期: ROI>40% 已持续 5 天',confidence:0.78,receivedAt:'2026-09-10 09:05'},
   // 素材维度样例（上游 A 方案三道闸门产出）：reason 内带闸门数值，本系统原样展示
-  {signal_id:'20260910101844_003_Shuer_QT_EN',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'003_Shuer_QT_EN',
+  {signal_id:'20260910101844_003_Shuer_QT_EN',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'003_Shuer_QT_EN',stageCode:'material_entry',
    language_code:'英语',script_no:'LA023',shortplay_name:'The Secret Husband',
    reason:'选品通过: 累计ROI=68.4% > 50%，波动率=0.23 ≤ 0.50，日均消耗=412.0 ≥ 200',confidence:0.84,receivedAt:'2026-09-10 10:18'},
-  {signal_id:'20260910103612_009_Lihua_QT_KR',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'009_Lihua_QT_KR',
+  {signal_id:'20260910103612_009_Lihua_QT_KR',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'009_Lihua_QT_KR',stageCode:'material_entry',
    language_code:'韩语',script_no:'LA019',shortplay_name:'Too Charming a Wife',
    reason:'选品通过: 累计ROI=57.2% > 50%，波动率=0.31 ≤ 0.50，日均消耗=286.5 ≥ 200',confidence:0.81,receivedAt:'2026-09-10 10:36'},
-  {signal_id:'20260910110230_015_Noor_QT_AR',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'015_Noor_QT_AR',
+  {signal_id:'20260910110230_015_Noor_QT_AR',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'015_Noor_QT_AR',stageCode:'material_sustained',
    language_code:'阿拉伯语',script_no:'LA051',shortplay_name:'Noor of the Desert',
    reason:'选品通过: 累计ROI=74.9% > 50%，波动率=0.19 ≤ 0.50，日均消耗=533.0 ≥ 200',confidence:0.86,receivedAt:'2026-09-10 11:02'},
-  {signal_id:'20260910112509_021_Sol_QT_ES',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'021_Sol_QT_ES',
+  {signal_id:'20260910112509_021_Sol_QT_ES',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'021_Sol_QT_ES',stageCode:'material_sustained',
    language_code:'西班牙语',script_no:'LA052',shortplay_name:'Sol de Medianoche',
    reason:'选品通过: 累计ROI=61.7% > 50%，波动率=0.27 ≤ 0.50，日均消耗=347.0 ≥ 200',confidence:0.82,receivedAt:'2026-09-10 11:25'},
 ];
 // 演示：点「投递跟投信号」依次投递，模拟上游实时送达（真实环境下由 smart_ad_put 主动送达）
 const DEMO_FOLLOW_UPS=[
-  {signal_id:'sg_demo_01',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2045093388012273664',
+  {signal_id:'sg_demo_01',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2045093388012273664',stageCode:'product_sustained',
    language_code:'韩语',script_no:'LA005',shortplay_name:'Marry Me, Stranger',
    reason:'稳定期: ROI 52% 且波动平缓',confidence:0.77},
-  {signal_id:'sg_demo_02',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'007_Night_QT_KR',
+  {signal_id:'sg_demo_02',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'007_Night_QT_KR',stageCode:'material_entry',
    language_code:'韩语',script_no:'LA011',shortplay_name:'Love in the Shadows',
-   reason:'成长期: ROI>105% 且趋势上升31%',confidence:0.78},
-  {signal_id:'sg_demo_03',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'cp_9021',
+   reason:'入场期: ROI>105% 且趋势上升31%',confidence:0.78},
+  {signal_id:'sg_demo_03',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'cp_9021',stageCode:'campaign_sustained',
    language_code:'中文',script_no:'LA003',shortplay_name:'My Cold Husband',
    reason:'持续盈利 Campaign: ROI>40% 已持续 7 天',confidence:0.85},
 ];
@@ -830,7 +857,7 @@ function showSigDetail(id){
   if(!s)return;
   const raw={
     signal_id:s.signal_id,signal_type:s.signal_type,target_dimension:s.target_dimension,target_id:s.target_id,
-    language_code:s.language_code,script_no:s.script_no,shortplay_name:s.shortplay_name,
+    stageCode:s.stageCode,language_code:s.language_code,script_no:s.script_no,shortplay_name:s.shortplay_name,
     reason:s.reason,confidence:s.confidence,
   };
   document.getElementById('sigDetail').textContent=JSON.stringify(raw,null,2);
@@ -849,13 +876,14 @@ function updateSigSelCount(){
 // 勾选状态记在 sigSel（按 signal_id），分页重渲染时据此回填——保证跨页勾选不丢
 function markSigSel(id,on){if(on)sigSel.add(id);else sigSel.delete(id);}
 function renderSignals(){
-  const dim=document.getElementById('sigDim').value;
+  const type=document.getElementById('sigStage').value;
+  const [typeDim,typeStage]=type?type.split(':'):['',''];
   const lang=document.getElementById('sigLang').value;
   const st=document.getElementById('sigStatus').value;
   const kw=(document.getElementById('sigKw').value||'').trim().toLowerCase();
   const d1=document.getElementById('sigDate1').value, d2=document.getElementById('sigDate2').value;
   const list=SIGNALS.filter(s=>
-    (!dim||s.dim===dim)&&(!lang||s.language_code===lang)
+    (!typeDim||s.dim===DIM_NAME[typeDim])&&(!typeStage||s.stageCode===typeStage)&&(!lang||s.language_code===lang)
     &&(!st||(st==='待确认'?!s.confirmed:s.confirmed))
     &&(!kw||((s.shortplay_name||'')+' '+s.script_no+' '+s.target_id+' '+(s.drama?s.drama.name:'')).toLowerCase().includes(kw))
     &&(!d1||s.receivedAt.slice(0,10)>=d1)&&(!d2||s.receivedAt.slice(0,10)<=d2));
@@ -867,6 +895,7 @@ function renderSignals(){
     +'<td><input type="checkbox" class="sig-checkbox" data-id="'+s.signal_id+'"'+(s.confirmed?' disabled title="已绑定"':(sigSel.has(s.signal_id)?' checked':''))+'></td>'
     +'<td>'+s.receivedAt+'</td>'
     +'<td>'+s.signal_id+'</td>'
+    +'<td>'+sigStage(s)+'</td>'
     +'<td>'+s.dim+'</td>'
     +'<td>'+s.target_id+'</td>'
     +'<td>'+sigName(s)+'</td>'
@@ -902,7 +931,7 @@ document.getElementById('sigTable').addEventListener('change',e=>{
   updateSigSelCount();
 });
 function resetSignals(){
-  ['sigDim','sigLang','sigStatus','sigKw','sigDate1','sigDate2'].forEach(id=>{document.getElementById(id).value='';});
+  ['sigStage','sigLang','sigStatus','sigKw','sigDate1','sigDate2'].forEach(id=>{document.getElementById(id).value='';});
   sigPage=1;
   renderSignals();
 }
@@ -1569,14 +1598,22 @@ function prependRecord(d,schedule,live){
   });
   renderRecords();
 }
-function outLine(name,arr){
-  const prefix='<span class="out-pf">'+name+'</span> ';
-  if(!arr)return '<div class="out-none">'+prefix+'—</div>';
-  return '<div>'+prefix+(arr[0]+arr[1]+arr[2])+' <span class="out-st">('+arr.join('/')+')</span></div>';
+// 广告产出：每平台按 计划 / 组 / 广告 展示总数，成功/失败/待上传明细放悬停提示
+const OUT_LAYERS=[['campaign','计划'],['adset','组'],['ad','广告']];
+function outNums(arr){return arr?arr[0]+arr[1]+arr[2]:0;}
+function outTitle(out,p){
+  const name=p==='meta'?'Meta':'TikTok';
+  if(!out[p])return name+' —';
+  return name+' '+OUT_LAYERS.map(([k,lname])=>{
+    const a=out[p]&&out[p][k];
+    return lname+' '+(a?outNums(a):0)+'（'+(a?a.join('/'):'0/0/0')+'）';
+  }).join(' · ');
 }
-function outCell(out,layer){
-  if(!out)return '<div class="out-cell">'+outLine('Meta',null)+outLine('TikTok',null)+'</div>';
-  return '<div class="out-cell">'+outLine('Meta',out.meta&&out.meta[layer])+outLine('TikTok',out.tt&&out.tt[layer])+'</div>';
+function outCell(out){
+  if(!out)return '<div class="out-none">—</div>';
+  const line=(pf,p)=>out[p]?'<div><span class="out-pf">'+pf+'</span> '+OUT_LAYERS.map(([k,name])=>name+' '+outNums(out[p]&&out[p][k])).join(' · ')+'</div>'
+    :'<div><span class="out-pf">'+pf+'</span> <span class="out-none">—</span></div>';
+  return '<div class="out-cell" title="'+outTitle(out,'meta')+'；'+outTitle(out,'tt')+'">'+line('Meta','meta')+line('TikTok','tt')+'</div>';
 }
 function renderRecords(){
   const type=document.getElementById('recType').value;
@@ -1599,7 +1636,7 @@ function renderRecords(){
     +'<td>'+r.dim+'</td><td>'+r.shortplayName+'</td><td>'+r.lang+'</td>'
     +'<td>'+r.scriptNo+'</td><td>'+r.scriptName+'</td>'
     +'<td class="rec-task">'+(r.taskId||'—')+'</td>'
-    +'<td>'+outCell(r.out,'campaign')+'</td><td>'+outCell(r.out,'adset')+'</td><td>'+outCell(r.out,'ad')+'</td>'
+    +'<td>'+outCell(r.out)+'</td>'
     +'<td>'+r.user+'</td><td>'+r.time+'</td></tr>').join('');
   updateRecPager(total);
 }
@@ -1632,6 +1669,7 @@ function switchToRecords(){
 // ---- 初始化 ----
 document.getElementById('viewUserSel').innerHTML=USERS.map(u=>'<option>'+u+'</option>').join('');
 applyView(); // 初始化身份 / 视角，并渲染视角用户的默认自动化任务表
+renderStageOptions(); // 信号类型下拉按维度联动，先建默认选项
 renderDramaTable();
 FOLLOW_UP_SAMPLES.forEach(s=>receiveFollowUpSignal(s,s.receivedAt)); // 跟投样例走真实信号处理路径
 ELIMINATE_SAMPLES.forEach(s=>receiveEliminateSignal(s,s.receivedAt)); // 淘汰样例走真实信号处理路径
