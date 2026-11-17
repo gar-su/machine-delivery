@@ -740,17 +740,31 @@ let recPage=1, recPageSize=10, recPages=1;
 // ---- 跟投：FOLLOW_UP 信号到达 → 语种取 signal.language_code（经对照表）→ 按「目标维度 × 语种」取该组合下全部启用条目 → 绑定 Meta / TikTok 并写执行记录与信号列表 ----
 // 人工批量确认：信号到达只入列表待确认，勾选后批量确认才绑定；无法解析的信号只跳过自身，在结果弹窗中列明并保持待确认
 const DIM_NAME={product:'短剧',campaign:'广告计划',material:'素材'};
-// 信号类型 = 上游 signal.stageCode 的中文名；缺失或未收录时原样展示，未知值筛不到
+// 信号类型 = 上游 signal.stageCode 的中文名，阶段名以上游生命周期阶段表（2026-11-17）为准；缺失或未收录时原样展示
 const STAGE_LABEL={
-  product_entry:'入场期',product_growth:'成长期',product_sustained:'稳定期',
-  campaign_growth:'成长期',campaign_sustained:'持续盈利',
-  material_entry:'入场期',material_sustained:'稳定期',
+  product_observing:'待观察·时间不足',product_observing_data_insufficient:'待观察·数据不足',
+  product_entry:'入场期',product_exit:'退出期',product_observing_roi_band:'待观察·ROI在10%-40%之间',
+  product_exit_low_roi:'退出期·持续低ROI',product_decline:'衰退期·趋势下滑',
+  product_growth:'成长期·趋势上升',product_sustained:'持续盈利·ROI平稳',
+  product_sustained_stable:'持续盈利·稳定波动',
+  product_observing_trend_unclear:'待观察·趋势不明',product_observing_trend_unclear_mature:'待观察·趋势不明',
+  campaign_observing:'待观察·时间不足',campaign_growth_fast:'成长期·快速通道',
+  campaign_cold_start:'冷启动',campaign_verify:'验证期',campaign_growth_early:'成长期·早期盈利',
+  campaign_cold_dead:'冷死亡',campaign_shutdown:'关停期',campaign_decline:'衰退期·高点回落',
+  campaign_sustained:'持续盈利',campaign_growth:'成长期·盈利阶段',
+  campaign_growth_trend_up:'成长期·趋势向好',campaign_decline_trend_down:'衰退期·趋势下滑',
+  campaign_observing_trend_unclear:'待观察·趋势不明',
+  material_observing:'待观察',material_entry:'入场期',material_sustained:'稳定期',
+  material_fatigue:'疲劳期',material_eliminated:'淘汰期',
 };
 const sigStage=s=>STAGE_LABEL[s.stageCode]||s.stageCode||'—';
-// 信号类型与维度合并在一个下拉：不同维度的阶段体系独立，选项为「维度 [· 阶段]」，值为 dim[:stageCode]
+// 信号类型与维度合并在一个下拉：只列「信号类型 = 跟投」的阶段（其余阶段进不了本页）；素材沿用现有两组
 const STAGE_OPTS={
-  product:[['product_entry','入场期'],['product_growth','成长期'],['product_sustained','稳定期']],
-  campaign:[['campaign_growth','成长期'],['campaign_sustained','持续盈利']],
+  product:[['product_entry','入场期'],['product_growth','成长期·趋势上升'],
+    ['product_sustained','持续盈利·ROI平稳'],['product_sustained_stable','持续盈利·稳定波动']],
+  campaign:[['campaign_growth_fast','成长期·快速通道'],['campaign_growth_early','成长期·早期盈利'],
+    ['campaign_growth','成长期·盈利阶段'],['campaign_growth_trend_up','成长期·趋势向好'],
+    ['campaign_sustained','持续盈利']],
   material:[['material_entry','入场期'],['material_sustained','稳定期']],
 };
 const TYPE_GROUPS=[['短剧','product'],['广告计划','campaign'],['素材','material']];
@@ -780,40 +794,40 @@ const sigSel=new Set(); // 跨页保留勾选：翻页重渲染不会丢掉已�
 const FOLLOW_UP_SAMPLES=[
   {signal_id:'20260908154211_2043880011223344556',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2043880011223344556',stageCode:'product_sustained',
    language_code:'韩语',script_no:'LA009',shortplay_name:'The Empress of All Lands',
-   reason:'稳定期: ROI=88.1% > 40%，趋势平稳',confidence:0.82,receivedAt:'2026-09-08 15:42'},
+   reason:'持续盈利·ROI平稳: ROI=88.1% > 40%，趋势平稳',confidence:0.82,receivedAt:'2026-09-08 15:42'},
   {signal_id:'20260908172033_campaign_071',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_071_mno116',stageCode:'campaign_growth',
    language_code:'英语',script_no:'LA013',shortplay_name:'Sweet Wife Knocks',
-   reason:'成长期 Campaign: ROI>52% 持续上升',confidence:0.79,receivedAt:'2026-09-08 17:20'},
+   reason:'成长期·盈利阶段: ROI>52% 持续上升',confidence:0.79,receivedAt:'2026-09-08 17:20'},
   {signal_id:'20260909091157_2046485173620441090',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2046485173620441090',stageCode:'product_growth',
    language_code:'印尼语',script_no:'LA045',shortplay_name:'Watch Out! She\'s the Daughter of Zeus',
-   reason:'成长期: ROI>95.9% 且趋势上升98%',confidence:0.87,receivedAt:'2026-09-09 09:11'},
+   reason:'成长期·趋势上升: ROI>95.9% 且趋势上升98%',confidence:0.87,receivedAt:'2026-09-09 09:11'},
   {signal_id:'20260909094233_2041826400758923265',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2041826400758923265',stageCode:'product_sustained',
    language_code:'韩语',script_no:'LM009',shortplay_name:'I Loved the Wrong One All Along',
-   reason:'稳定期: ROI=95.4% > 40%，趋势平稳',confidence:0.86,receivedAt:'2026-09-09 09:42'},
+   reason:'持续盈利·ROI平稳: ROI=95.4% > 40%，趋势平稳',confidence:0.86,receivedAt:'2026-09-09 09:42'},
   {signal_id:'20260909105512_campaign_108',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_108_mno208',stageCode:'campaign_growth',
    language_code:'马来西亚语',script_no:'LA018',shortplay_name:'Marry Me, Stranger',
-   reason:'成长期 Campaign: ROI>40% 持续上升',confidence:0.81,receivedAt:'2026-09-09 10:55'},
+   reason:'成长期·盈利阶段: ROI>40% 持续上升',confidence:0.81,receivedAt:'2026-09-09 10:55'},
   {signal_id:'20260909110847_2043310298817762048',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'003_Shuer_QT_EN',stageCode:'material_entry',
    language_code:'英语',script_no:'LA007',shortplay_name:'The Tycoon\'s Daughter',
    reason:'入场期: ROI>120% 且趋势上升35%',confidence:0.83,receivedAt:'2026-09-09 11:08'},
   {signal_id:'20260909112630_2041056509957242881',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2041056509957242881',stageCode:'product_sustained',
    language_code:'韩语',script_no:'LA001',shortplay_name:'The Substitute Wife',
-   reason:'稳定期: ROI=95.4% > 40%，趋势平稳',confidence:0.86,receivedAt:'2026-09-09 11:26'},
+   reason:'持续盈利·ROI平稳: ROI=95.4% > 40%，趋势平稳',confidence:0.86,receivedAt:'2026-09-09 11:26'},
   {signal_id:'20260909131548_2042200488915566011',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2042200488915566011',stageCode:'product_sustained',
    language_code:'英语',script_no:'LA020',shortplay_name:'One Bowl to Start',
-   reason:'稳定期: ROI=61.2% > 40%，趋势平稳',confidence:0.80,receivedAt:'2026-09-09 13:15'},
+   reason:'持续盈利·ROI平稳: ROI=61.2% > 40%，趋势平稳',confidence:0.80,receivedAt:'2026-09-09 13:15'},
   {signal_id:'20260909140322_2042776611234455099',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2042776611234455099',stageCode:'product_growth',
    language_code:'泰语',script_no:'LA015',shortplay_name:'Reborn as the Family Pet',
-   reason:'成长期: ROI>78% 且趋势上升22%',confidence:0.75,receivedAt:'2026-09-09 14:03'},
+   reason:'成长期·趋势上升: ROI>78% 且趋势上升22%',confidence:0.75,receivedAt:'2026-09-09 14:03'},
   {signal_id:'20260909154706_009_Lihua_QT_KR',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'009_Lihua_QT_KR',stageCode:'material_entry',
    language_code:'韩语',script_no:'LA019',shortplay_name:'Too Charming a Wife',
    reason:'入场期: ROI>112% 且趋势上升29%',confidence:0.84,receivedAt:'2026-09-09 15:47'},
   {signal_id:'20260909163041_campaign_133',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_133_mno044',stageCode:'campaign_sustained',
    language_code:'英语',script_no:'LA023',shortplay_name:'The Secret Husband',
-   reason:'持续盈利 Campaign: ROI>44% 已持续 6 天',confidence:0.82,receivedAt:'2026-09-09 16:30'},
+   reason:'持续盈利: ROI>44% 已持续 6 天',confidence:0.82,receivedAt:'2026-09-09 16:30'},
   {signal_id:'20260910090512_2045112233445566778',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2045112233445566778',stageCode:'product_sustained',
    language_code:'中文',script_no:'LA003',shortplay_name:'Auntie, I Love You',
-   reason:'稳定期: ROI>40% 已持续 5 天',confidence:0.78,receivedAt:'2026-09-10 09:05'},
+   reason:'持续盈利·ROI平稳: ROI>40% 已持续 5 天',confidence:0.78,receivedAt:'2026-09-10 09:05'},
   // 素材维度样例（上游 A 方案三道闸门产出）：reason 内带闸门数值，本系统原样展示
   {signal_id:'20260910101844_003_Shuer_QT_EN',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'003_Shuer_QT_EN',stageCode:'material_entry',
    language_code:'英语',script_no:'LA023',shortplay_name:'The Secret Husband',
@@ -827,18 +841,34 @@ const FOLLOW_UP_SAMPLES=[
   {signal_id:'20260910112509_021_Sol_QT_ES',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'021_Sol_QT_ES',stageCode:'material_sustained',
    language_code:'西班牙语',script_no:'LA052',shortplay_name:'Sol de Medianoche',
    reason:'选品通过: 累计ROI=61.7% > 50%，波动率=0.27 ≤ 0.50，日均消耗=347.0 ≥ 200',confidence:0.82,receivedAt:'2026-09-10 11:25'},
+  // 上游生命周期阶段表（2026-11-17）新增的跟投阶段样例
+  {signal_id:'20260910120512_campaign_210',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_210_mno301',stageCode:'campaign_growth_fast',
+   language_code:'英语',script_no:'LA002',shortplay_name:'Reborn as the City Doctor',
+   reason:'成长期·快速通道: 投放6.5h，ROI=52.3% > 40%',confidence:0.78,receivedAt:'2026-09-10 12:05'},
+  {signal_id:'20260910122035_campaign_155',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_155_mno077',stageCode:'campaign_growth_early',
+   language_code:'韩语',script_no:'LA010',shortplay_name:'Walk Against the Light',
+   reason:'成长期·早期盈利: 投放30h，前24h ROI=18.7%，当前ROI=45.2%',confidence:0.80,receivedAt:'2026-09-10 12:20'},
+  {signal_id:'20260910123548_campaign_092',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'campaign_092_mno512',stageCode:'campaign_growth_trend_up',
+   language_code:'泰语',script_no:'LA016',shortplay_name:'Ex-husband, Please Step Aside',
+   reason:'成长期·趋势向好: 当前ROI=28.4%，72h后累计ROI>前24h×1.5',confidence:0.76,receivedAt:'2026-09-10 12:35'},
+  {signal_id:'20260910125010_2046880011223344556',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2046880011223344556',stageCode:'product_sustained_stable',
+   language_code:'英语',script_no:'LA021',shortplay_name:'Deer in the Deep Forest',
+   reason:'持续盈利·稳定波动: 最近5天每日ROI在30%-80%',confidence:0.83,receivedAt:'2026-09-10 12:50'},
+  {signal_id:'20260910130022_2046990011223344557',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2046990011223344557',stageCode:'product_entry',
+   language_code:'中文',script_no:'LA008',shortplay_name:'Kiss Under the Sunset',
+   reason:'入场期: 近3天ROI均值=46.8% > 40%',confidence:0.79,receivedAt:'2026-09-10 13:00'},
 ];
 // 演示：点「投递跟投信号」依次投递，模拟上游实时送达（真实环境下由 smart_ad_put 主动送达）
 const DEMO_FOLLOW_UPS=[
   {signal_id:'sg_demo_01',signal_type:'FOLLOW_UP',target_dimension:'product',target_id:'2045093388012273664',stageCode:'product_sustained',
    language_code:'韩语',script_no:'LA005',shortplay_name:'Marry Me, Stranger',
-   reason:'稳定期: ROI 52% 且波动平缓',confidence:0.77},
+   reason:'持续盈利·ROI平稳: ROI 52% 且波动平缓',confidence:0.77},
   {signal_id:'sg_demo_02',signal_type:'FOLLOW_UP',target_dimension:'material',target_id:'007_Night_QT_KR',stageCode:'material_entry',
    language_code:'韩语',script_no:'LA011',shortplay_name:'Love in the Shadows',
    reason:'入场期: ROI>105% 且趋势上升31%',confidence:0.78},
   {signal_id:'sg_demo_03',signal_type:'FOLLOW_UP',target_dimension:'campaign',target_id:'cp_9021',stageCode:'campaign_sustained',
    language_code:'中文',script_no:'LA003',shortplay_name:'My Cold Husband',
-   reason:'持续盈利 Campaign: ROI>40% 已持续 7 天',confidence:0.85},
+   reason:'持续盈利: ROI>40% 已持续 7 天',confidence:0.85},
 ];
 function nowStr(){
   const p=n=>String(n).padStart(2,'0'), t=new Date();
