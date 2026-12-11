@@ -422,6 +422,11 @@
       <div>已选 <b id="sigConfirmCount">0</b> 条信号：<span id="sigConfirmList"></span></div>
     </div>
     <div class="form-row">
+      <label>人员</label>
+      <select id="sigConfirmUser" onchange="onSigConfirmUserChange()"></select>
+      <div class="hint">按所选操作人的跟投默认任务解析并绑定，执行记录操作人记为该人员；默认当前操作人，仅管理员可切换，普通用户固定为本人</div>
+    </div>
+    <div class="form-row">
       <label>默认自动化任务配置（本批信号按各自「目标维度 × 语种」自动绑定对应任务）</label>
       <div id="sigConfirmTasks" style="overflow-x:auto"></div>
       <div class="hint">定向包取各任务首部短剧；TikTok 商品先按剧本名 + 语种自动匹配，失败同语种随机、再全库随机</div>
@@ -447,7 +452,12 @@
       <div>已选 <b id="stopConfirmCount">0</b> 条信号：<span id="stopConfirmList"></span></div>
     </div>
     <div class="form-row">
-      <label>将要移除的默认自动化任务（按语种解析；测新取当前操作人启用条目，跟投取「短剧 × 语种」启用条目）</label>
+      <label>人员</label>
+      <select id="stopConfirmUser" onchange="onStopConfirmUserChange()"></select>
+      <div class="hint">按所选操作人的测新 / 跟投默认任务解析并移除，执行记录操作人记为该人员；默认当前操作人，仅管理员可切换，普通用户固定为本人</div>
+    </div>
+    <div class="form-row">
+      <label>将要移除的默认自动化任务（按语种解析；测新取所选人员启用条目，跟投取「短剧 × 语种」启用条目）</label>
       <div id="stopConfirmTasks" style="overflow-x:auto"></div>
       <div class="hint">确认后立即把这些短剧从上述任务中移除，不设排期；不新建广告实体，因此不展示定向包与 TikTok 商品</div>
     </div>
@@ -673,6 +683,16 @@ function updateTaskOwnerHint(){
 }
 const entries=key=>bindings[key]||[]; // 该键下的全部条目（含停用）
 const liveEntries=key=>entries(key).filter(e=>e.enabled); // 解析只用启用中的条目
+const liveEntriesOf=(user,key)=>((BINDINGS[user]||{})[key]||[]).filter(e=>e.enabled); // 指定操作人名下的启用条目（确认弹窗「人员」用）
+// 批量确认弹窗的「人员」下拉：默认当前操作人（视角用户）；普通用户固定本人，管理员可切换
+function fillConfirmUserSel(id){
+  const sel=document.getElementById(id);
+  const list=identity==='admin'?USERS:[viewUser]; // 普通用户只列本人，避免看到他人人员项
+  sel.innerHTML=list.map(u=>'<option>'+u+'</option>').join('');
+  sel.value=viewUser;
+  sel.disabled=identity!=='admin';
+  return viewUser;
+}
 // 把条目集合的任务拼成执行记录展示串：Meta 侧 / TikTok 侧，各自可多条
 const boundTaskId=list=>{
   const m=list.map(e=>e.meta).filter(Boolean), t=list.map(e=>e.tt).filter(Boolean);
@@ -894,10 +914,10 @@ function showSigDetail(id){
   document.getElementById('sigMask').classList.add('show');
 }
 function closeSigDetail(){document.getElementById('sigMask').classList.remove('show');}
-// 该信号按「目标维度 × 语种」解析出的启用中条目（语种不在对照表则为空）
-function sigLiveEntries(s){
+// 该信号按「目标维度 × 语种」解析出的指定操作人启用中条目（语种不在对照表则为空）
+function sigLiveEntries(s,user){
   const local=toLocalLang(s.language_code);
-  return local?liveEntries(keyFollow(s.dim,local)):[];
+  return local?liveEntriesOf(user,keyFollow(s.dim,local)):[];
 }
 const sigName=s=>s.drama?s.drama.id+' '+s.drama.name:(s.shortplay_name||s.target_id);
 function updateSigSelCount(){
@@ -967,17 +987,23 @@ function resetSignals(){
 }
 // ---- 批量确认：勾选信号 → 弹窗（信号清单 + 默认配置列表 + 统一排期）→ 按「目标维度 × 语种」绑定 ----
 let sigBatch=[];
+let sigConfirmUser=SELF_USER; // 本批确认的人员：默认当前操作人，管理员可在弹窗内切换
 function batchConfirmSignals(){
   const sel=[...sigSel].map(id=>SIGNALS.find(s=>s.signal_id===id)).filter(s=>s&&!s.confirmed);
   if(!sel.length){alert('请先勾选要确认的跟投信号');return;}
   sigBatch=sel;
+  sigConfirmUser=fillConfirmUserSel('sigConfirmUser');
   document.getElementById('sigConfirmCount').textContent=sigBatch.length;
   document.getElementById('sigConfirmList').textContent=sigBatch.map(s=>s.dim+' '+sigName(s)).join('、');
-  document.getElementById('sigConfirmTasks').innerHTML=sigTaskGridHTML(sigBatch);
+  document.getElementById('sigConfirmTasks').innerHTML=sigTaskGridHTML(sigBatch,sigConfirmUser);
   document.getElementById('sigConfirmMask').classList.add('show');
 }
+function onSigConfirmUserChange(){
+  sigConfirmUser=document.getElementById('sigConfirmUser').value;
+  document.getElementById('sigConfirmTasks').innerHTML=sigTaskGridHTML(sigBatch,sigConfirmUser);
+}
 // 列出本批涉及的「目标维度 × 语种」组合及其全部启用条目；无启用条目则标「未配置」
-function sigTaskGridHTML(batch){
+function sigTaskGridHTML(batch,user){
   const combos=[];
   batch.forEach(s=>{
     const l=toLocalLang(s.language_code);
@@ -986,7 +1012,7 @@ function sigTaskGridHTML(batch){
   let html='<table><thead><tr><th>目标维度</th><th>语种</th><th>绑定 Meta 任务</th><th>绑定 TikTok 任务</th><th>定向包</th><th>TikTok 商品</th></tr></thead><tbody>';
   if(!combos.length)return html+'<tr><td colspan="6"><span class="cell-muted">本批没有可解析的「目标维度 × 语种」组合</span></td></tr></tbody></table>';
   combos.forEach(([dim,lang])=>{
-    const live=liveEntries(keyFollow(dim,lang));
+    const live=liveEntriesOf(user,keyFollow(dim,lang));
     if(!live.length){
       html+='<tr><td>'+dim+'</td><td>'+lang+'</td><td><span class="cell-muted">未配置</span></td><td><span class="cell-muted">未配置</span></td><td>—</td><td>—</td></tr>';
       return;
@@ -1008,7 +1034,7 @@ function confirmSigBatch(){
   const total=sigBatch.length, fails=[];
   sigBatch.forEach(s=>{
     const local=toLocalLang(s.language_code);
-    const live=sigLiveEntries(s);
+    const live=sigLiveEntries(s,sigConfirmUser);
     if(!live.length){ // 无法解析该「目标维度 × 语种」：只跳过这一条信号，其余继续，信号保持待确认
       fails.push({
         name:s.dim+' '+sigName(s),
@@ -1025,7 +1051,7 @@ function confirmSigBatch(){
         id:s.signal_id,type:'跟投',dim:s.dim,
         shortplayName:drama?drama.name:(s.shortplay_name||s.target_id),lang:toLocalLang(s.language_code),
         scriptNo:s.script_no||'—',scriptName:drama?drama.script:'—',targetId:s.target_id,
-        taskId:boundTaskId(live),out:zeroOutput(),user:viewUser,time:schedule||s.receivedAt,
+        taskId:boundTaskId(live),out:zeroOutput(),user:sigConfirmUser,time:schedule||s.receivedAt,
       });
     }catch(err){
       fails.push({name:s.dim+' '+sigName(s),meta:local||('语种未收录（'+s.language_code+'）'),reason:'绑定异常：'+((err&&err.message)||'未知错误')});
@@ -1111,11 +1137,11 @@ function showStopDetail(id){
   document.getElementById('sigDetail').textContent=JSON.stringify(raw,null,2);
   document.getElementById('sigMask').classList.add('show');
 }
-// 该信号按语种解析出的默认任务：测新取当前操作人该语种启用条目，跟投取「短剧 × 语种」启用条目（语种不在对照表则为空）
-function eliminateTargets(s){
+// 该信号按语种解析出的指定操作人默认任务：测新取该语种启用条目，跟投取「短剧 × 语种」启用条目（语种不在对照表则为空）
+function eliminateTargets(s,user){
   const local=toLocalLang(s.language_code);
   if(!local)return {lang:'',test:[],follow:[]};
-  return {lang:local,test:liveEntries(keyTest(local)),follow:liveEntries(keyFollow('短剧',local))};
+  return {lang:local,test:liveEntriesOf(user,keyTest(local)),follow:liveEntriesOf(user,keyFollow('短剧',local))};
 }
 const hasEliminateTargets=t=>!!(t.test.length||t.follow.length);
 // 执行记录任务列：按来源展示本次移除涉及的默认任务
@@ -1189,18 +1215,24 @@ function resetStopSignals(){
 }
 // ---- 批量确认淘汰：勾选信号 → 弹窗（信号清单 + 将要移除的测新 / 跟投默认任务）→ 立即移除 ----
 let stopBatch=[];
+let stopConfirmUser=SELF_USER; // 本批确认的人员：默认当前操作人，管理员可在弹窗内切换
 function batchConfirmStop(){
   const sel=[...stopSel].map(id=>STOP_SIGNALS.find(s=>s.signal_id===id)).filter(s=>s&&!s.confirmed);
   if(!sel.length){alert('请先勾选要确认的淘汰信号');return;}
   stopBatch=sel;
+  stopConfirmUser=fillConfirmUserSel('stopConfirmUser');
   document.getElementById('stopConfirmCount').textContent=stopBatch.length;
   document.getElementById('stopConfirmList').textContent=stopBatch.map(s=>
     s.dim+' '+sigName(s)+(RECORDS.some(r=>r.type==='淘汰'&&r.targetId===s.target_id)?'（已有淘汰记录）':'')).join('、');
-  document.getElementById('stopConfirmTasks').innerHTML=stopTaskGridHTML(stopBatch);
+  document.getElementById('stopConfirmTasks').innerHTML=stopTaskGridHTML(stopBatch,stopConfirmUser);
   document.getElementById('stopConfirmMask').classList.add('show');
 }
+function onStopConfirmUserChange(){
+  stopConfirmUser=document.getElementById('stopConfirmUser').value;
+  document.getElementById('stopConfirmTasks').innerHTML=stopTaskGridHTML(stopBatch,stopConfirmUser);
+}
 // 列出本批涉及的语种及将要移除的测新 / 跟投默认任务；某来源无启用条目则标「未配置」
-function stopTaskGridHTML(batch){
+function stopTaskGridHTML(batch,user){
   const combos=[];
   batch.forEach(s=>{
     const l=toLocalLang(s.language_code);
@@ -1220,8 +1252,8 @@ function stopTaskGridHTML(batch){
     });
   };
   combos.forEach(lang=>{
-    addRows('测新',lang,liveEntries(keyTest(lang)));
-    addRows('跟投（短剧 × 语种）',lang,liveEntries(keyFollow('短剧',lang)));
+    addRows('测新',lang,liveEntriesOf(user,keyTest(lang)));
+    addRows('跟投（短剧 × 语种）',lang,liveEntriesOf(user,keyFollow('短剧',lang)));
   });
   return html+'</tbody></table>';
 }
@@ -1230,7 +1262,7 @@ function confirmStopBatch(){
   if(!stopBatch.length)return;
   const total=stopBatch.length, fails=[];
   stopBatch.forEach(s=>{
-    const t=eliminateTargets(s);
+    const t=eliminateTargets(s,stopConfirmUser);
     if(!hasEliminateTargets(t)){ // 该语种两侧都没有启用中的默认任务：只跳过这一条信号，其余继续
       fails.push({
         name:s.dim+' '+sigName(s),
@@ -1247,7 +1279,7 @@ function confirmStopBatch(){
         id:s.signal_id,type:'淘汰',dim:'短剧',
         shortplayName:drama?drama.name:(s.shortplay_name||s.target_id),lang:t.lang,
         scriptNo:s.script_no||'—',scriptName:drama?drama.script:'—',targetId:s.target_id,
-        taskId:removedTaskId(t),out:null,user:viewUser,time:nowStr(), // 无排期：确认即执行，时间取确认时间
+        taskId:removedTaskId(t),out:null,user:stopConfirmUser,time:nowStr(), // 无排期：确认即执行，时间取确认时间
       });
     }catch(err){
       fails.push({name:s.dim+' '+sigName(s),meta:t.lang||('语种未收录（'+s.language_code+'）'),reason:'移除异常：'+((err&&err.message)||'未知错误')});
