@@ -9,7 +9,7 @@
 | 落盘 | `logs/decisions/<UTC日>/decisions.jsonl`（08-31：42 条 / 09-01：126 条 / 09-09：42 条）|
 | 读取出口 | REST `GET /signals`（读当日文件）、`GET /signals/stats`（按类型统计）|
 | 前端 | 已有「决策日志（建造信号）」页，列信号本体 |
-| 素材维度 | 挂起。`StageSignalMapper` 注释：`material_*` 维度挂起；`MaterialLifecycleDetector` 基于行业经验设计、无真实素材数据 |
+| 素材维度 | 挂起。`StageSignalMapper` 注释：`material_*` 维度挂起；`MaterialLifecycleDetector` 基于行业经验设计、无真实素材数据。承接口径（素材 × 语种绑定）见 `docs/机器投放系统-需求文档-淘汰信号接入.md` §7 |
 ## 契约（已对齐，无需上游改动）
 machine-delivery 直接用上游字段，不要求其增删。
 | 字段 | 类型 | 必填 | machine-delivery 用途 |
